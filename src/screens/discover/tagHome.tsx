@@ -78,6 +78,7 @@ const GenreHome = ({ navigation }: any) => {
             {heroUri ? (
                 <View style={styles.heroWrapper}>
                     <CachedImage source={{ uri: heroUri }} style={styles.heroImage} resizeMode="cover" />
+                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)' }]} />
                     <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)', '#000']} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
                     <View style={[styles.heroTopRow, { paddingTop: insets.top + 10 }]}>
                         <TouchableOpacity hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} onPress={() => navigation.goBack()}

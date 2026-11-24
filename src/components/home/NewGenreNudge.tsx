@@ -75,7 +75,7 @@ export default NewGenreNudge;
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    marginHorizontal: spacing.margin, marginBottom: 14, padding: 14, borderRadius: radius.lg,
+    marginHorizontal: spacing.margin, marginBottom: 28, padding: 14, borderRadius: radius.lg,
     backgroundColor: 'rgba(0,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(0,255,255,0.3)',
   },
   title: { color: colors.textPrimary, fontSize: fontSizes.body, fontWeight: '700' },

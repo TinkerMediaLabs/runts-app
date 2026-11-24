@@ -637,7 +637,7 @@ const handleDelete = (id: string) => {
                         accessibilityLabel={`Author ${author?.name ?? ''}`}
                         accessibilityHint="Opens author page"
                     >
-                        <Icon name="book-open" size={iconSize.xs} color={colors.textSecondary} />
+                        <Icon name="book-open" weight="fill" size={iconSize.xs} color={colors.textSecondary} />
                         <Text style={styles.author}>{author?.name ?? ''}</Text>
                     </TouchableOpacity>
 

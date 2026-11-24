@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
     },
     artwork: {
         width: 90,
-        height: 90,
+        alignSelf: 'stretch',
         backgroundColor: colors.surface3,
     },
     info: {

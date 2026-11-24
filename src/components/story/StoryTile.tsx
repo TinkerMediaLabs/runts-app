@@ -170,7 +170,7 @@ const StoryTile = ({
                             ) : null}
 
                             <View style={styles.metaRow}>
-                                <Icon name="book-open" size={iconSize.xs} color={colors.textSecondary} />
+                                <Icon name="book-open" weight="fill" size={iconSize.xs} color={colors.textSecondary} />
                                 <Text style={styles.author} numberOfLines={1}>{author}</Text>
                             </View>
 

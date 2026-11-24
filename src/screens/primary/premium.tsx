@@ -473,16 +473,11 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         position: 'relative',
     },
+    // Selected = a thicker cyan border and cyan text; the box itself stays the same as the other plan (no tint, glow or shadow).
     planCardSelected: {
-        backgroundColor: colors.accentTint,
         borderColor: colors.accent,
         borderWidth: 2,
         padding: 15,
-        shadowColor: colors.accent,
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.45,
-        shadowRadius: 10,
-        elevation: 6,
     },
     planBadge: {
         position: 'absolute',
