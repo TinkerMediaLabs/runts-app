@@ -305,6 +305,15 @@ const CreatorProfile = () => {
                             <Text style={styles.bio}>{author.bio}</Text>
                         ) : null}
 
+                        {/* Website and social icons (each only when set) */}
+                        <SocialBlock
+                            who="Author"
+                            website={author?.website} email={author?.email} facebook={author?.facebook}
+                            instagram={author?.instagram} twitter={author?.twitter} youTube={author?.youtube}
+                            tikTok={author?.tiktok} reddit={author?.reddit} deviantArt={author?.deviantArt}
+                            filmFreeway={author?.filmFreeway}
+                        />
+
                         {/* Stories label */}
                         <View style={styles.storiesLabel}>
                             <Text style={styles.storiesLabelText}>Stories</Text>

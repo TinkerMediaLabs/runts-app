@@ -32,6 +32,7 @@ const HomeScreen = ({ navigation }: any) => {
     const { sections, isLoading } = useHomeLayout();
     const nudge = useNewGenreNudge();
     const [nudgeHidden, setNudgeHidden] = useState(false);
+    const [headerBottom, setHeaderBottom] = useState(0);
 
     // Sections appear strictly top to bottom: one is shown once every section above it has settled.
     const [settled, setSettled] = useState<Record<string, true>>({});
@@ -78,7 +79,7 @@ const HomeScreen = ({ navigation }: any) => {
                 >
                     {/* Header */}
                     <Reveal index={0}>
-                    <View style={{
+                    <View onLayout={e => setHeaderBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)} style={{
                         flexDirection: 'row',
                         justifyContent: 'space-between',
                         marginTop: getStatusBarHeight() + layout.screenTopGap,
@@ -96,10 +97,6 @@ const HomeScreen = ({ navigation }: any) => {
                     </View>
                     </Reveal>
 
-                    {!nudgeHidden && nudge.names.length > 0 && (
-                        <NewGenreNudge names={nudge.names} ids={nudge.ids} userId={nudge.userId} onDismiss={() => setNudgeHidden(true)} />
-                    )}
-
                     {!topLoading && sections.map((section, i) => (
                         <HomeSectionView key={section.id} section={section} index={i} visible={i <= lastVisible} onSettled={markSettled} />
                     ))}
@@ -116,6 +113,11 @@ const HomeScreen = ({ navigation }: any) => {
 
                     <View style={{ height: 300 }} />
                 </ScrollView>
+
+                {/* Floats over the content, so it never moves the sections */}
+                {!nudgeHidden && nudge.names.length > 0 && headerBottom > 0 && (
+                    <NewGenreNudge names={nudge.names} ids={nudge.ids} userId={nudge.userId} top={headerBottom - 4} onDismiss={() => setNudgeHidden(true)} />
+                )}
             </LinearGradient>
         </Screen>
     );

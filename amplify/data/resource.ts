@@ -331,6 +331,17 @@ Comment: a
       bio: a.string(),
       publisherId: a.string(),
       primaryGenres: a.string().array(),   // ← add this — array of tag IDs
+      // Optional links shown as a row of icons on the profile (blank = not shown).
+      website: a.string(),
+      email: a.string(),
+      facebook: a.string(),
+      instagram: a.string(),
+      twitter: a.string(),
+      youtube: a.string(),
+      tiktok: a.string(),
+      reddit: a.string(),
+      deviantArt: a.string(),
+      filmFreeway: a.string(),
       publisher: a.belongsTo('Publisher', 'publisherId'),
       stories: a.hasMany('Story', 'authorId'),
     })
@@ -352,6 +363,17 @@ Comment: a
       searchPk: a.string(),    // constant 'ALL' — partition key for byName index
       profilePicUri: a.string(),
       bio: a.string(),
+      // Optional links shown as a row of icons on the profile (blank = not shown).
+      website: a.string(),
+      email: a.string(),
+      facebook: a.string(),
+      instagram: a.string(),
+      twitter: a.string(),
+      youtube: a.string(),
+      tiktok: a.string(),
+      reddit: a.string(),
+      deviantArt: a.string(),
+      filmFreeway: a.string(),
       stories: a.hasMany('StoryNarrator', 'narratorId'),
     })
     .secondaryIndexes(index => [

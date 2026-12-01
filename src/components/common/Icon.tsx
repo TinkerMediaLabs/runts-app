@@ -2,7 +2,7 @@ import React from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import {
   ArrowClockwise, ArrowCounterClockwise, ArrowRight, ArrowsClockwise, ArrowsDownUp, Book, BookOpen, BookmarkSimple,
-  Books, Bug, Buildings, Camera, CaretDown, CaretLeft, CaretUp, CaretRight, Check, CheckCircle, Clock, ClockCounterClockwise,
+  Books, Bug, Buildings, CalendarBlank, Camera, CaretDown, CaretLeft, CaretUp, CaretRight, Check, CheckCircle, Clock, ClockCounterClockwise,
   Compass, Crown, DeviceMobile, DotsSixVertical, DotsThree, DotsThreeVertical, DownloadSimple, Envelope, Eye,
   EyeSlash, FileText, Fire, Funnel, Gauge, Gear, GitBranch, Globe, HardDrives, Headphones, Heart, InfinityIcon, Info, InstagramLogo,
   Key, Lightbulb, Lightning, List, Lock, LockOpen, MagnifyingGlass, Microphone, Moon, Pause, PencilSimple, Play,
@@ -28,6 +28,7 @@ const ICONS = {
   'chevron-right': CaretRight,
   'close': X,
   'play': Play,
+  'calendar': CalendarBlank,
   'clock': Clock,
   'check-circle': CheckCircle,
   'download': DownloadSimple,

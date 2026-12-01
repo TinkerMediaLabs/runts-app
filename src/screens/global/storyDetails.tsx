@@ -637,7 +637,7 @@ const handleDelete = (id: string) => {
                         accessibilityLabel={`Author ${author?.name ?? ''}`}
                         accessibilityHint="Opens author page"
                     >
-                        <Icon name="book-open" size={iconSize.xs} color={colors.textSecondary} />
+                        <Icon name="book-open" weight="fill" size={iconSize.xs} color={colors.textSecondary} />
                         <Text style={styles.author}>{author?.name ?? ''}</Text>
                     </TouchableOpacity>
 
@@ -645,6 +645,14 @@ const handleDelete = (id: string) => {
                         <View style={[styles.authorRow, { marginTop: 4 }]}>
                             <Icon name="microphone" size={iconSize.xs} color={colors.textSecondary} />
                             <Text style={styles.author}>{narratorDisplay}</Text>
+                        </View>
+                    ) : null}
+
+                    {/* Original publication year, only when the CMS has one */}
+                    {story?.publishedYear ? (
+                        <View style={[styles.authorRow, { marginTop: 4 }]}>
+                            <Icon name="calendar" size={iconSize.xs} color={colors.textSecondary} />
+                            <Text style={styles.author}>{story.publishedYear}</Text>
                         </View>
                     ) : null}
                 </View>

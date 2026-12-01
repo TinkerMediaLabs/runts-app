@@ -144,24 +144,25 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
                     <View style={styles.packages}>
                         {annualPkg && (
                             <TouchableOpacity
-                                style={styles.packagePrimary}
-                                activeOpacity={0.85}
+                                style={styles.package}
+                                activeOpacity={0.7}
                                 onPress={() => handleSubscribe(annualPkg)}
                                 disabled={purchasing}
                                 accessibilityRole="button"
                                 accessibilityLabel={`Subscribe annually, ${annualPkg.product.priceString} per year${savings > 0 ? `, save ${savings} percent` : ''}`}
                             >
                                 {purchasing ? (
-                                    <ActivityIndicator color={colors.textOnAccent} />
+                                    <ActivityIndicator color={colors.accent} />
                                 ) : (
                                     <>
                                         <View>
-                                            <Text style={styles.packagePrimaryLabel}>Annual</Text>
-                                            {savings > 0 ? <Text style={styles.packagePrimaryNote}>Save {savings}% vs monthly</Text> : null}
+                                            <Text style={styles.packageLabel}>Annual</Text>
+                                            {savings > 0 ? <Text style={styles.packageNote}>Save {savings}% vs monthly</Text> : null}
                                         </View>
-                                        <Text style={styles.packagePrimaryPrice}>
-                                            {annualPkg.product.priceString} / yr
-                                        </Text>
+                                        <View style={styles.packagePriceBlock}>
+                                            <Text style={styles.packagePrice}>{annualPkg.product.priceString}</Text>
+                                            <Text style={styles.packageNote}>per year</Text>
+                                        </View>
                                     </>
                                 )}
                             </TouchableOpacity>
@@ -169,16 +170,20 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
 
                         {monthlyPkg && (
                             <TouchableOpacity
-                                style={styles.packageSecondary}
-                                activeOpacity={0.85}
+                                style={styles.package}
+                                activeOpacity={0.7}
                                 onPress={() => handleSubscribe(monthlyPkg)}
                                 disabled={purchasing}
                                 accessibilityRole="button"
                                 accessibilityLabel={`Subscribe monthly, ${monthlyPkg.product.priceString} per month`}
                             >
-                                <Text style={styles.packageSecondaryText}>
-                                    Monthly · {monthlyPkg.product.priceString} / mo
-                                </Text>
+                                <View>
+                                    <Text style={styles.packageLabel}>Monthly</Text>
+                                </View>
+                                <View style={styles.packagePriceBlock}>
+                                    <Text style={styles.packagePrice}>{monthlyPkg.product.priceString}</Text>
+                                    <Text style={styles.packageNote}>per month</Text>
+                                </View>
                             </TouchableOpacity>
                         )}
                     </View>
@@ -294,42 +299,35 @@ const styles = StyleSheet.create({
         gap:          10,
         marginBottom: 12,
     },
-    packagePrimary: {
-        backgroundColor: colors.accent,
-        borderRadius:    radius.lg,
-        paddingVertical: 14,
+    // Both plans share one style: a thin cyan outline, no fill. Label (and a note) on the left, price over "per ..." on the right.
+    package: {
+        borderWidth:       1,
+        borderColor:       colors.accent,
+        borderRadius:      radius.lg,
+        paddingVertical:   14,
         paddingHorizontal: 20,
-        flexDirection:   'row',
-        justifyContent:  'space-between',
-        alignItems:      'center',
-        minHeight:       52,
+        flexDirection:     'row',
+        justifyContent:    'space-between',
+        alignItems:        'center',
+        minHeight:         68,
     },
-    packagePrimaryLabel: {
+    packageLabel: {
         fontSize:   fontSizes.body,
         fontWeight: '700',
-        color:      colors.textOnAccent,
+        color:      colors.textPrimary,
     },
-    packagePrimaryNote: {
-        fontSize: fontSizes.caption,
-        color:    'rgba(0,0,0,0.6)',
+    packageNote: {
+        fontSize:  fontSizes.caption,
+        color:     colors.textSecondary,
         marginTop: 2,
     },
-    packagePrimaryPrice: {
+    packagePriceBlock: {
+        alignItems: 'flex-end',
+    },
+    packagePrice: {
         fontSize:   fontSizes.body,
         fontWeight: '700',
-        color:      colors.textOnAccent,
-    },
-    packageSecondary: {
-        borderWidth:  1,
-        borderColor:  colors.border,
-        borderRadius: radius.lg,
-        paddingVertical: 12,
-        alignItems:   'center',
-    },
-    packageSecondaryText: {
-        fontSize:   fontSizes.small,
-        color:      colors.textSecondary,
-        fontWeight: '500',
+        color:      colors.textPrimary,
     },
 
     // ── Legal ─────────────────────────────────────────────────────────────────
