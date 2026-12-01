@@ -647,6 +647,14 @@ const handleDelete = (id: string) => {
                             <Text style={styles.author}>{narratorDisplay}</Text>
                         </View>
                     ) : null}
+
+                    {/* Original publication year, only when the CMS has one */}
+                    {story?.publishedYear ? (
+                        <View style={[styles.authorRow, { marginTop: 4 }]}>
+                            <Icon name="calendar" size={iconSize.xs} color={colors.textSecondary} />
+                            <Text style={styles.author}>{story.publishedYear}</Text>
+                        </View>
+                    ) : null}
                 </View>
 
                     {/* Primary + secondary tag, same pill as the story tiles */}
