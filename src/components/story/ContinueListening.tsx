@@ -264,6 +264,7 @@ const styles = StyleSheet.create({
         color: colors.textSecondary,
     },
     progressTrack: {
+        marginTop: 4,
         height: 2,
         backgroundColor: colors.surface3,
         borderRadius: 1,
