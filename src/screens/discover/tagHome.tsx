@@ -78,7 +78,7 @@ const GenreHome = ({ navigation }: any) => {
             {heroUri ? (
                 <View style={styles.heroWrapper}>
                     <CachedImage source={{ uri: heroUri }} style={styles.heroImage} resizeMode="cover" />
-                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)' }]} />
+                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
                     <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)', '#000']} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
                     <View style={[styles.heroTopRow, { paddingTop: insets.top + 10 }]}>
                         <TouchableOpacity hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} onPress={() => navigation.goBack()}
@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
     // ── Hero layout (Version 1) ─────────────────────────────────────────────
     heroWrapper: {
         height: 340,
-        justifyContent: 'flex-end',
+        justifyContent: 'center',   // the title is the focal point, in the middle of the image
     },
     heroImage: {
         ...StyleSheet.absoluteFillObject,
@@ -249,7 +249,6 @@ const styles = StyleSheet.create({
         color: colors.textPrimary,
         letterSpacing: 1,
         paddingHorizontal: spacing.margin,
-        paddingBottom: 24,
         textAlign: 'center',
     },
         heroStickyHeader: {
