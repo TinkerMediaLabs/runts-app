@@ -150,22 +150,10 @@ const StoryTile = ({
                         <View style={styles.textBlock}>
                             <Text style={styles.title} numberOfLines={2}>{title}</Text>
 
-                             {/* Universe / Sequence Number */}
-                            {(universe?.name || sequenceNumber) ? (
+                            {/* Sequence number only. The universe name is shown in the expanded view, above the artwork. */}
+                            {sequenceNumber ? (
                                 <View style={styles.universeRow}>
-
-                                     {sequenceNumber ? (
-                                        <Text style={styles.universeText}>Part {sequenceNumber}</Text>
-                                    ) : null}
-
-                                    {universe?.name && sequenceNumber ? (
-                                        <Text style={styles.universeDot}>·</Text>
-                                    ) : null}
-            
-                                     {universe?.name ? (
-                                        <Text style={styles.universeText}>{universe.name} UNIVERSE</Text>
-                                    ) : null}
-                                   
+                                    <Text style={styles.universeText}>Part {sequenceNumber}</Text>
                                 </View>
                             ) : null}
 
@@ -225,6 +213,11 @@ const StoryTile = ({
                             onLayout={e => { const h = e.nativeEvent.layout.height; if (h > 0) setExpandedHeight(h); }}
                         >
                             {expandedOnce ? (<>
+
+                            {/* Universe name, directly above the artwork (expanded view only) */}
+                            {universe?.name ? (
+                                <Text style={styles.expandedUniverse} numberOfLines={1}>{universe.name} UNIVERSE</Text>
+                            ) : null}
 
                             {/* Full artwork → story screen */}
                             <TouchableWithoutFeedback
@@ -432,6 +425,14 @@ const styles = StyleSheet.create({
         color: colors.textSecondary,
         textTransform: 'uppercase',
         letterSpacing: 0.5,
+    },
+    expandedUniverse: {
+        fontSize: fontSizes.caption,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+        marginBottom: 8,
     },
     universeDot: {
         color: 'rgba(0,255,255,0.4)',
