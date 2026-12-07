@@ -26,6 +26,7 @@ import {
     purgeLegacyEroticPin,
 } from '../lib/eroticSettings';
 import { callEroticPin, PinResult } from '../lib/eroticPin';
+import { MATURE_CONTENT_ENABLED } from '../lib/matureContent';
 import { showChip } from '../lib/chip';
 
 import { Analytics } from '../lib/analytics';
@@ -79,6 +80,8 @@ type AppContextType = {
     // ── Erotic ──────────────────────────────────────────────────────────────
     isUnderAge: boolean;
     eroticEnabled: boolean;
+    // False in store builds: the whole mature section is absent (settings, tiles, paywall copy, links).
+    matureContentAvailable: boolean;
     eroticPinEnabled: boolean;
     eroticUnlockedThisSession: boolean;
     eroticInPlaylist: boolean;
@@ -466,10 +469,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 isUnderAge,
                 // Guests and non-Premium accounts never see erotic content, whatever this phone had saved. The saved
                 // choice is kept, so a lapsed subscriber who renews gets their setting back without re-enabling it.
-                eroticEnabled: eroticEnabled && !isGuest && isPremium,
+                eroticEnabled: MATURE_CONTENT_ENABLED && eroticEnabled && !isGuest && isPremium,
+                matureContentAvailable: MATURE_CONTENT_ENABLED,
                 eroticPinEnabled,
                 eroticUnlockedThisSession,
-                eroticInPlaylist: eroticInPlaylist && !isGuest && isPremium,
+                eroticInPlaylist: MATURE_CONTENT_ENABLED && eroticInPlaylist && !isGuest && isPremium,
                 setEroticEnabled:       handleSetEroticEnabled,
                 setEroticPin:           handleSetEroticPin,
                 removeEroticPin:        handleRemoveEroticPin,

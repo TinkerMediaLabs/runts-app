@@ -5,6 +5,7 @@ import type { Schema } from '../../amplify/data/resource';
 import { navigate } from '@/navigation/RootNavigator';
 import { useApp } from '@/context/AppContext';
 import { markOpenedFromOutside } from '@/lib/launchContext';
+import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
 import { parseStoryLink } from '@/lib/shareLink';
 
 
@@ -39,7 +40,10 @@ export function useDeepLink() {
             const client = generateClient<Schema>();
             const { data: story } = await client.models.Story.get({ id: storyId });
 
-            if (story?.isErotic === 'true' && !eroticEnabled) {
+            if (story?.isErotic === 'true' && !MATURE_CONTENT_ENABLED) {
+                // Store build: there is no mature section, so a link to one just opens the app's home (no settings to point to).
+                navigate('Root');
+            } else if (story?.isErotic === 'true' && !eroticEnabled) {
                 // Erotic story + erotic disabled → show blocked screen
                 navigate('ContentBlocked', { storyId });
             } else {

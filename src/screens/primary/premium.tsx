@@ -34,6 +34,7 @@ import { savingsPercent } from '@/lib/savings';
 import { useFreePremiumOffer } from '@/hooks/queries/useFreePremiumOffer';
 import { askForAccount } from '@/lib/requireAccount';
 import Icon from '@/components/common/Icon';
+import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -57,11 +58,12 @@ const FEATURES: Feature[] = [
         title: 'Unlimited Story Access',
         description: 'Access the entire Runts story catalog. Discover new stories, explore different genres, and immerse yourself in worlds of storytelling.',
     },
-    {
-        icon: 'fire',
+    // The mature section is absent from store builds, so the premium screen must not sell it.
+    ...(MATURE_CONTENT_ENABLED ? [{
+        icon: 'fire' as const,
         title: 'Mature & Erotica Content',
         description: 'Unlock our collection of after-dark stories, including adult themes, romance, and erotica.',
-    },
+    }] : []),
 ];
 
 // ---------------------------------------------------------------------------
