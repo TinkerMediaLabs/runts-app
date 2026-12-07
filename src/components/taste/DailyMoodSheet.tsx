@@ -88,12 +88,12 @@ const DailyMoodSheet = ({ onOpenChange }: { onOpenChange?: (open: boolean) => vo
         <Text style={styles.q}>What mood?</Text>
         <TasteChoices
           choices={(moodQ.data ?? []).map((t: any) => ({ id: t.id, title: t.name, color: t.color }))}
-          selected={moods} onChange={setMoods} max={3} loading={moodQ.isLoading} emptyText="No moods yet."
+          selected={moods} onChange={setMoods} max={3} loading={moodQ.isLoading} emptyText="No moods yet." columns={1}
         />
         <Text style={styles.q}>How long do you have?</Text>
         <TasteChoices
           choices={(lengthQ.data ?? []).map((o: any) => ({ id: o.key, title: o.label, subtitle: o.subtitle }))}
-          selected={lengths} onChange={setLengths} loading={lengthQ.isLoading} emptyText="No lengths yet."
+          selected={lengths} onChange={setLengths} loading={lengthQ.isLoading} emptyText="No lengths yet." columns={1}
         />
         <Text style={styles.q}>Any specific genres?</Text>
         <TasteChoices choices={genreChoices} selected={genres} onChange={setGenres} max={3} loading={genreQ.isLoading} emptyText="No genres yet." />

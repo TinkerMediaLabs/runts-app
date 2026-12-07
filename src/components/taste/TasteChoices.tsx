@@ -16,9 +16,10 @@ type Props = {
   max?: number;
   loading?: boolean;
   emptyText?: string;
+  columns?: 1 | 2;   // 1 = one full-width choice per row (moods, lengths); 2 = two per row (genres, the default)
 };
 
-const TasteChoices = ({ choices, selected, onChange, max, loading, emptyText }: Props) => {
+const TasteChoices = ({ choices, selected, onChange, max, loading, emptyText, columns = 2 }: Props) => {
   if (loading) return <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>;
   if (!choices.length) return <Text style={styles.empty}>{emptyText ?? 'Nothing to choose yet.'}</Text>;
 
@@ -40,7 +41,7 @@ const TasteChoices = ({ choices, selected, onChange, max, loading, emptyText }: 
             accessibilityRole="checkbox"
             accessibilityLabel={c.subtitle ? `${c.title}, ${c.subtitle}` : c.title}
             accessibilityState={{ checked: on }}
-            style={[styles.chip, { backgroundColor: on ? base : 'rgba(255,255,255,0.05)', borderColor: on ? base : 'rgba(255,255,255,0.1)' }]}
+            style={[styles.chip, columns === 1 && styles.chipFull, { backgroundColor: on ? base : 'rgba(255,255,255,0.05)', borderColor: on ? base : 'rgba(255,255,255,0.1)' }]}
           >
             <Text style={[styles.title, { color: on ? '#000' : '#ffffffd0' }]}>{c.title}</Text>
             {!!c.subtitle && <Text style={[styles.sub, { color: on ? '#000000a0' : colors.textSecondary }]}>{c.subtitle}</Text>}
@@ -54,6 +55,7 @@ const TasteChoices = ({ choices, selected, onChange, max, loading, emptyText }: 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   chip: { width: '47%', borderWidth: 1, borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: 16, minHeight: 48, justifyContent: 'center' },
+  chipFull: { width: '100%' },
   title: { fontSize: fontSizes.body, fontWeight: '600' },
   sub: { fontSize: fontSizes.small, marginTop: 2 },
   center: { paddingVertical: 24, alignItems: 'center' },
