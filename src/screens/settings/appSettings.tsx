@@ -51,6 +51,7 @@ import Icon from '@/components/common/Icon';
 import PaywallModal from '@/components/common/PaywallModal';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
+import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
 import Animated from 'react-native-reanimated';
 
 const { width } = Dimensions.get('window');
@@ -579,11 +580,13 @@ const AppSettings = ({ navigation }: any) => {
                     </Section>
 
                     {/* ── Erotic Content ── */}
-                    <EroticSection
-                        onOpenPinEntry={() => setPinEntryVisible(true)}
-                        onOpenPinSetup={() => setPinSetupVisible(true)}
-                        onOpenPinRemove={() => setPinRemoveVisible(true)}
-                    />
+                    {MATURE_CONTENT_ENABLED && (
+                        <EroticSection
+                            onOpenPinEntry={() => setPinEntryVisible(true)}
+                            onOpenPinSetup={() => setPinSetupVisible(true)}
+                            onOpenPinRemove={() => setPinRemoveVisible(true)}
+                        />
+                    )}
 
                     {/* ── Playback ── */}
                     <Section title="Playback">

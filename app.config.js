@@ -115,6 +115,8 @@ plugins: [
       projectId: 'e36ad826-5ed4-43b4-a440-e0b4590e6c63',
     },
     APP_ENV,
+    // Optional override for the mature-content section (see src/lib/matureContent.ts): production is off by default.
+    MATURE_CONTENT:  process.env.MATURE_CONTENT,
     sentryDsn:       process.env.SENTRY_DSN,
     rudderWriteKey:  process.env.EXPO_PUBLIC_RUDDER_WRITE_KEY,
     rudderDataPlane: process.env.EXPO_PUBLIC_RUDDER_DATA_PLANE,

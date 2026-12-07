@@ -25,6 +25,7 @@ import { savingsPercent } from '@/lib/savings';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
+import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
 
 // The sheet never gets shorter when it has less to show (no story title, one plan, plans still loading).
 const SHEET_MIN_HEIGHT = 480;
@@ -45,7 +46,8 @@ interface Props {
 
 const FEATURES = [
     { icon: 'infinity', text: 'Unlimited access to all stories' },
-    { icon: 'fire',     text: 'Mature & Erotica Content' },
+    // The mature section is absent from store builds, so the paywall must not sell it.
+    ...(MATURE_CONTENT_ENABLED ? [{ icon: 'fire', text: 'Mature & Erotica Content' }] : []),
 ];
 
 // ---------------------------------------------------------------------------
