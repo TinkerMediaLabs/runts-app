@@ -104,6 +104,7 @@ const WelcomeTaste = ({ route }: any) => {
               onChange={setMoods}
               max={3}
               loading={moodQ.isLoading}
+              columns={1}
             />
           ) : (
             <TasteChoices
@@ -111,6 +112,7 @@ const WelcomeTaste = ({ route }: any) => {
               selected={lengths}
               onChange={setLengths}
               loading={lengthQ.isLoading}
+              columns={1}
             />
           )}
           {failed && <Text style={styles.error}>Could not save. Check your connection and try again.</Text>}

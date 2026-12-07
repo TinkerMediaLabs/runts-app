@@ -107,6 +107,7 @@ const EditGenresScreen = ({ navigation }: any) => {
                             max={3}
                             loading={moodQ.isLoading}
                             emptyText="No moods to choose from yet."
+                            columns={1}
                         />
                     </View>
 
@@ -119,6 +120,7 @@ const EditGenresScreen = ({ navigation }: any) => {
                             onChange={setLengths}
                             loading={lengthQ.isLoading}
                             emptyText="No lengths to choose from yet."
+                            columns={1}
                         />
                     </View>
                     <Text style={styles.heading}>Genres</Text>
