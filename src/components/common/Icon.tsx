@@ -4,10 +4,10 @@ import {
   ArrowClockwise, ArrowCounterClockwise, ArrowRight, ArrowsClockwise, ArrowsDownUp, Book, BookOpen, BookmarkSimple,
   Books, Bug, Buildings, CalendarBlank, Camera, CaretDown, CaretLeft, CaretUp, CaretRight, Check, CheckCircle, Clock, ClockCounterClockwise,
   Compass, Crown, DeviceMobile, DotsSixVertical, DotsThree, DotsThreeVertical, DownloadSimple, Envelope, Eye,
-  EyeSlash, FileText, Fire, Funnel, Gauge, Gear, GitBranch, Globe, HardDrives, Headphones, Heart, InfinityIcon, Info, InstagramLogo,
-  Key, Lightbulb, Lightning, List, Lock, LockOpen, MagnifyingGlass, Microphone, Moon, Pause, PencilSimple, Play,
-  PlayCircle, Prohibit, PushPin, Question, ShareNetwork, ShieldCheck, SignOut, SkipForward, Sparkle, SpeakerHigh,
-  Star, Tag, Trash, User, UserGear, UserMinus, UserPlus, Users, Warning, WarningCircle, WifiHigh, X, XCircle,
+  EyeSlash, FacebookLogo, FileText, Fire, Funnel, Gauge, Gear, GitBranch, Globe, HardDrives, Headphones, Heart, InfinityIcon, Info, InstagramLogo,
+  Key, Lightbulb, Lightning, Link, List, Lock, LockOpen, MagnifyingGlass, Microphone, Moon, Pause, PencilSimple, Play,
+  PlayCircle, Prohibit, PushPin, Question, RedditLogo, ShareNetwork, ShieldCheck, SignOut, SkipForward, Sparkle, SpeakerHigh,
+  Star, Tag, TiktokLogo, Trash, User, UserGear, UserMinus, UserPlus, Users, Warning, WarningCircle, WifiHigh, X, XCircle, XLogo, YoutubeLogo,
 } from 'phosphor-react-native';
 import type { Icon as PhosphorIcon, IconWeight } from 'phosphor-react-native';
 
@@ -72,6 +72,12 @@ const ICONS = {
   'bug': Bug,
   'globe': Globe,
   'instagram': InstagramLogo,
+  'facebook': FacebookLogo,
+  'youtube': YoutubeLogo,
+  'tiktok': TiktokLogo,
+  'reddit': RedditLogo,
+  'x-logo': XLogo,
+  'link': Link,
   'user-edit': PencilSimple,
   'bolt': Lightning,
   'book': Book,

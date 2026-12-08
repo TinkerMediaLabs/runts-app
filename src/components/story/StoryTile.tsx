@@ -30,6 +30,11 @@ import { iconSize } from '@/theme/tokens';
 import { shareStory } from '@/lib/shareStory';
 import PremiumBadge from '@/components/common/PremiumBadge';
 import Icon from '@/components/common/Icon';
+
+// Story tile look test (Dec 8): a deep blue-slate tile at 50% opacity and a brighter off-white author line (was 55%
+// white). Kept here while we try it on this tile only; promote to theme tokens if it stays.
+const TILE_BG = 'rgba(22,34,42,0.5)';   // #16222a at 50%
+const AUTHOR_COLOR = '#e6e6e6';
 // Animation config — quick and smooth
 const TIMING = { duration: 220, easing: Easing.out(Easing.quad) };
 
@@ -158,7 +163,7 @@ const StoryTile = ({
                             ) : null}
 
                             <View style={styles.metaRow}>
-                                <Icon name="book-open" weight="fill" size={iconSize.xs} color={colors.textSecondary} />
+                                <Icon name="book-open" weight="fill" size={iconSize.xs} color={AUTHOR_COLOR} />
                                 <Text style={styles.author} numberOfLines={1}>{author}</Text>
                             </View>
 
@@ -306,7 +311,7 @@ const styles = StyleSheet.create({
 
     card: {
         flex: 1,
-        backgroundColor: colors.surface2,
+        backgroundColor: TILE_BG,
         borderRadius: radius.lg,
         borderWidth: 0.5,
         borderColor: colors.border,
@@ -352,7 +357,7 @@ const styles = StyleSheet.create({
     },
     author: {
         fontSize: fontSizes.caption,
-        color: colors.textSecondary,
+        color: AUTHOR_COLOR,
         flex: 1,
     },
     durationText: {
