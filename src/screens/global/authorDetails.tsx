@@ -19,7 +19,7 @@ import Animated, {
 
 
 import StoryTile   from '../../components/story/StoryTile';
-import SocialBlock from '../../components/story/SocialBlock';
+import AuthorLinks from '../../components/author/AuthorLinks';
 
 import { useAuthor } from '../../hooks/queries/useAuthors';
 import { useStoriesByAuthorPaginated } from '../../hooks/queries/useStories';
@@ -177,23 +177,6 @@ const CreatorProfile = () => {
         ),
     }));
 
-    const headerStyle = useAnimatedStyle(() => ({
-        opacity: interpolate(
-            scrollY.value,
-            [0, HEADER_H * 2.0],
-            [1, 0],
-            Extrapolation.CLAMP
-        ),
-        transform: [{
-            translateY: interpolate(
-                scrollY.value,
-                [0, HEADER_H],
-                [0, -HEADER_H * 0.3],
-                Extrapolation.CLAMP
-            ),
-        }],
-    }));
-
     // ── Loading ───────────────────────────────────────────────────────────────
     if (isLoading) {
         return (
@@ -261,7 +244,7 @@ const CreatorProfile = () => {
                 }
 
                 ListHeaderComponent={
-                    <Animated.View style={[styles.header, headerStyle, { paddingTop: insets.top + 60 }]}>
+                    <View style={[styles.header, { paddingTop: insets.top + 60 }]}>
 
                        <LinearGradient
                             colors={['#000', '#000', '#000']}
@@ -305,8 +288,8 @@ const CreatorProfile = () => {
                             <Text style={styles.bio}>{author.bio}</Text>
                         ) : null}
 
-                        {/* Website and social icons (each only when set) */}
-                        <SocialBlock
+                        {/* Website and social links: round line-icon buttons (each only when set) */}
+                        <AuthorLinks
                             who="Author"
                             website={author?.website} email={author?.email} facebook={author?.facebook}
                             instagram={author?.instagram} twitter={author?.twitter} youTube={author?.youtube}
@@ -314,13 +297,22 @@ const CreatorProfile = () => {
                             filmFreeway={author?.filmFreeway}
                         />
 
-                        {/* Stories label */}
-                        <View style={styles.storiesLabel}>
-                            <Text style={styles.storiesLabelText}>Stories</Text>
-                            <View style={styles.storiesLabelLine} />
+                        {/* Stories heading with the count and a cyan accent rule */}
+                        <View style={styles.storiesHead}>
+                            <View style={styles.storiesTitleRow}>
+                                <Text style={styles.storiesTitle}>Stories</Text>
+                                <Text style={styles.storiesCount}>({authorStories.length}{hasNextPage ? '+' : ''})</Text>
+                            </View>
+                            <LinearGradient
+                                colors={[colors.accent, 'rgba(0,255,255,0.15)', 'rgba(0,255,255,0.04)']}
+                                locations={[0, 0.25, 1]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={styles.storiesRule}
+                            />
                         </View>
 
-                    </Animated.View>
+                    </View>
                 }
 
                 ListFooterComponent={<View style={{ height: 80 }} />}
@@ -428,17 +420,17 @@ const styles = StyleSheet.create({
     statPill: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        backgroundColor: colors.surface2,
+        gap: 8,
+        backgroundColor: colors.fillFaint,
         borderRadius: radius.xl,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.fill,
     },
     statText: {
-        fontSize: fontSizes.caption,
-        color: colors.textSecondary,
+        fontSize: fontSizes.small,
+        color: colors.textStrong,
     },
 
     followBtnLarge: {
@@ -462,31 +454,38 @@ const styles = StyleSheet.create({
     },
 
     bio: {
-        color: colors.textSecondary,
-        fontSize: fontSizes.small,
-        lineHeight: 22,
-        textAlign: 'center',
-        marginBottom: 24,
+        width: '100%',
+        color: colors.textStrong,
+        fontSize: fontSizes.body,
+        lineHeight: 24,
+        textAlign: 'left',
+        marginBottom: 22,
     },
 
-    storiesLabel: {
+    storiesHead: {
         width: '100%',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
         marginTop: 4,
     },
-    storiesLabelText: {
-        fontSize: fontSizes.small,
-        fontWeight: '700',
-        color: colors.textSecondary,
-        textTransform: 'uppercase',
-        letterSpacing: 0.8,
+    storiesTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        gap: 8,
+        marginBottom: 8,
     },
-    storiesLabelLine: {
-        flex: 1,
-        height: StyleSheet.hairlineWidth,
-        backgroundColor: colors.surface3,
+    storiesTitle: {
+        fontSize: fontSizes.title,
+        fontWeight: '700',
+        color: colors.textPrimary,
+    },
+    storiesCount: {
+        fontSize: fontSizes.subtitle,
+        fontWeight: '500',
+        color: colors.accentSoft,
+    },
+    storiesRule: {
+        width: '100%',
+        height: 2,
+        borderRadius: 1,
     },
 });
 
