@@ -12,6 +12,7 @@ export type RootStackParamList = {
     AboutScreen: undefined;
     AccountScreen: undefined;
     TagHomeScreen: { id: string; name: string };
+    YearStories: { year: number; erotic?: boolean };
     BrowseByTitle: undefined;
     AllSubgenres: undefined;
     Worlds: undefined;
