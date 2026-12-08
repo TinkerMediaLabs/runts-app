@@ -801,6 +801,7 @@ mini: {
     color: colors.textPrimary,
     fontSize: fontSizes.headline,
     fontWeight: '700',
+    textAlign: 'center',
   },
   artist: {
     color: colors.grayAA,
