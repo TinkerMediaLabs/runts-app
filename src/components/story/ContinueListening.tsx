@@ -28,6 +28,7 @@ import { iconSize } from '@/theme/tokens';
 import SectionTitle from '@/components/common/SectionTitle';
 import { fmtTimeLeft } from '../../lib/storyDisplay';
 import { useNavigation } from '@react-navigation/native';
+import { TILE_BG } from '@/theme/tileColors';
 const client = generateClient<Schema>();
 
 // ---------------------------------------------------------------------------
@@ -223,7 +224,7 @@ const styles = StyleSheet.create({
     card: {
         width: CARD_WIDTH,
         flexDirection: 'row',
-        backgroundColor: colors.surface2,
+        backgroundColor: TILE_BG,
         borderRadius: radius.lg,
         borderWidth: 1,
         borderColor: colors.border,

@@ -30,11 +30,10 @@ import { iconSize } from '@/theme/tokens';
 import { shareStory } from '@/lib/shareStory';
 import PremiumBadge from '@/components/common/PremiumBadge';
 import Icon from '@/components/common/Icon';
+import { TILE_BG, AUTHOR_COLOR } from '@/theme/tileColors';
 
 // Story tile look test (Dec 8): a deep blue-slate tile at 50% opacity and a brighter off-white author line (was 55%
 // white). Kept here while we try it on this tile only; promote to theme tokens if it stays.
-const TILE_BG = 'rgba(22,34,42,0.5)';   // #16222a at 50%
-const AUTHOR_COLOR = '#e6e6e6';
 // Animation config — quick and smooth
 const TIMING = { duration: 220, easing: Easing.out(Easing.quad) };
 

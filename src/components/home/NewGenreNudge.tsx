@@ -11,6 +11,7 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import { TILE_BG } from '@/theme/tileColors';
 
 // "New genre" chip on Home. It checks once per visit; if a genre was added since the listener
 // last looked, it says so and offers the edit-genres screen. It only decides while the sections below are
@@ -80,7 +81,7 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row', alignItems: 'center', maxWidth: '88%',
     paddingLeft: 12, paddingRight: 8, paddingVertical: 6, borderRadius: radius.pill,
-    backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.accent,
+    backgroundColor: TILE_BG, borderWidth: 1, borderColor: colors.accent,
     shadowColor: colors.surface0, shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 8,
   },
   main: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
