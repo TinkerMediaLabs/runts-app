@@ -15,6 +15,7 @@ import Animated, {
   Extrapolate,
   runOnJS,
   useDerivedValue,
+  useAnimatedReaction,
 } from 'react-native-reanimated';
 
 import { useProgress } from '@rntp/player';
@@ -223,6 +224,16 @@ export default function TrackPlayerWidget({ expanded }: any) {
     ),
   }));
 
+  // The expanded panel is invisible (opacity 0) when minimized, but its top strip then sits over the bottom tab bar, and
+  // its hero picture is a play/pause button: tapping For You, Discover or Library could toggle playback. Invisible must
+  // also mean untouchable. This is plain React state set from the animation (pointerEvents inside an animated style
+  // was not reliable on Android; see the floating button below).
+  const [panelActive, setPanelActive] = useState(false);
+  useAnimatedReaction(
+    () => containerHeight.value > 0 && translateY.value < containerHeight.value - MINI_PLAYER_HEIGHT - 2,
+    (active, previous) => { if (active !== previous) runOnJS(setPanelActive)(active); },
+  );
+
   const expandedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(
       translateY.value,
@@ -374,7 +385,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
         {hasTrack && (
           <Animated.View
             style={[styles.expanded, expandedStyle, containerStyle]}
-            pointerEvents="auto"
+            pointerEvents={panelActive ? 'auto' : 'none'}
           >
 
             <AnimatedScrollView
