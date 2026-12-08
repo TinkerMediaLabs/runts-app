@@ -96,7 +96,7 @@ const GenreHome = ({ navigation }: any) => {
             {!home.ready ? (
                 <SkeletonRows count={7} />
             ) : (
-                <>
+                <View style={styles.contentTop}>
                     {tag?.description ? <Text style={styles.description}>{tag.description}</Text> : null}
                     {!hasStories && (
                         <EmptyState
@@ -109,7 +109,7 @@ const GenreHome = ({ navigation }: any) => {
                     {listRow && (
                         <SectionTitle text={listTitle} />
                     )}
-                </>
+                </View>
             )}
         </>
     );
@@ -202,7 +202,10 @@ const styles = StyleSheet.create({
         fontSize: fontSizes.small,
         lineHeight: 20,
         marginHorizontal: spacing.margin,
-        marginBottom: 8,
+        marginBottom: 20,
+    },
+    contentTop: {
+        paddingTop: 20,
     },
     emptyHint: {
         fontSize: fontSizes.small,

@@ -67,7 +67,9 @@ import Icon from '@/components/common/Icon';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MINI_PLAYER_HEIGHT = 70;
 const HERO_HEIGHT_RATIO = 0.46; // hero image takes ~46% of screen height
-const HERO_HEIGHT = SCREEN_HEIGHT * HERO_HEIGHT_RATIO;
+const HERO_MAX_HEIGHT = SCREEN_HEIGHT * HERO_HEIGHT_RATIO;
+const HERO_MIN_HEIGHT = SCREEN_HEIGHT * 0.3;
+const TITLE_LINE_HEIGHT = 30; // two lines are always reserved for the title
 
 const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView);
 const AnimatedImageBackground = createAnimatedComponent(ImageBackground);
@@ -366,6 +368,13 @@ export default function TrackPlayerWidget({ expanded }: any) {
   // Minimum height for the info/controls section so hero + this section
   // always fill at least the full screen, regardless of device size —
   // any additional content (like a long transcript) simply extends below.
+  // The hero image takes whatever height is left after the title, buttons and progress bar (measured), so those
+  // always fit above the system navigation bar: on a short screen the image shrinks instead of the controls running
+  // under the bar. On tall screens it stays at its normal size and the extra room is spread between the controls.
+  const [infoHeight, setInfoHeight] = useState(0);
+  const HERO_HEIGHT = infoHeight > 0
+    ? Math.max(HERO_MIN_HEIGHT, Math.min(HERO_MAX_HEIGHT, SCREEN_HEIGHT - insets.bottom - infoHeight))
+    : HERO_MAX_HEIGHT;
   const infoSectionMinHeight = Math.max(0, SCREEN_HEIGHT - HERO_HEIGHT - insets.bottom);
 
   return (
@@ -459,10 +468,19 @@ export default function TrackPlayerWidget({ expanded }: any) {
                 locations={[0, 0.4, 1]}
                 style={styles.contentGradient}
               >
-                <View style={[styles.content, { minHeight: infoSectionMinHeight }]}>
+                <View
+                  style={[styles.content, { minHeight: infoSectionMinHeight }]}
+                  onLayout={(e) => {
+                    const h = Math.round(e.nativeEvent.layout.height);
+                    setInfoHeight(prev => (Math.abs(prev - h) > 1 ? h : prev));
+                  }}>
                   <View>
                     <View style={styles.titlecontainer}>
-                        <Text style={styles.bigTitle}>{track.title}</Text>
+                        {/* Fixed two-line slot: a one- or two-line title takes the same height, so everything
+                            below it (controls, progress bar) sits in the same place for every story. */}
+                        <View style={styles.titleSlot}>
+                          <Text style={styles.bigTitle} numberOfLines={2} ellipsizeMode="tail">{track.title}</Text>
+                        </View>
                       <TouchableWithoutFeedback
                         accessibilityRole="link"
                         accessibilityLabel={`by ${track.artist}`}
@@ -835,6 +853,12 @@ mini: {
     fontSize: fontSizes.headline,
     fontWeight: '700',
     textAlign: 'center',
+    lineHeight: TITLE_LINE_HEIGHT,
+  },
+  titleSlot: {
+    height: TITLE_LINE_HEIGHT * 2,
+    justifyContent: 'center',
+    alignSelf: 'stretch',
   },
   artist: {
     color: colors.grayAA,
