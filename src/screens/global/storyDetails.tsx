@@ -114,12 +114,20 @@ const REACTION_EMOJIS: Record<string, string> = {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-    const StatPill = ({ icon, value, color }: { icon: any; value: string; color?: string }) => (
-        <View style={styles.statPill}>
-            <Icon name={icon} size={iconSize.xs} color={color ?? colors.textSecondary} />
-            <Text style={[styles.statText, color ? { color } : null]}>{value}</Text>
-        </View>
-    );
+    // A gray info chip. With onPress it is tappable (same look), for example the published year.
+    const StatPill = ({ icon, value, color, onPress, label, hint }: { icon: any; value: string; color?: string; onPress?: () => void; label?: string; hint?: string }) => {
+        const body = (
+            <View style={styles.statPill}>
+                <Icon name={icon} size={iconSize.xs} color={color ?? colors.textSecondary} />
+                <Text style={[styles.statText, color ? { color } : null]}>{value}</Text>
+            </View>
+        );
+        return onPress ? (
+            <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label ?? value} accessibilityHint={hint}>
+                {body}
+            </TouchableOpacity>
+        ) : body;
+    };
 
     const ActionBtn = ({
         onPress, children,
@@ -791,11 +799,13 @@ const handleDelete = (id: string) => {
                             {story?.pov ? (
                                 <StatPill icon="eye" value={POV_OPTIONS[story.pov] ?? story.pov} />
                             ) : null}
-                            {/* Published year: a chip that opens every story from that year (served by Story.liveYear, not a tag) */}
+                            {/* Published year: the same gray chip as the others, tappable; opens every story from that year (served by Story.liveYear, not a tag) */}
                             {story?.publishedYear ? (
-                                <TagChip
-                                    name={String(story.publishedYear)}
-                                    isErotic={story?.isErotic === 'true'}
+                                <StatPill
+                                    icon="calendar"
+                                    value={String(story.publishedYear)}
+                                    label={`Published ${story.publishedYear}`}
+                                    hint="Opens stories published this year"
                                     onPress={() => navigation.navigate('YearStories', { year: story.publishedYear, erotic: story?.isErotic === 'true' })}
                                 />
                             ) : null}
