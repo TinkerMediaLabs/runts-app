@@ -3,6 +3,7 @@ import { View, Linking, TouchableOpacity, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Icon, { type IconName } from '@/components/common/Icon';
 import { colors } from '@/theme/colors';
+import { radius } from '@/theme/tokens';
 
 // The author's links as a row of round line-icon buttons with a thin fading line on each side. Only links the author
 // has are shown; nothing renders when there are none. A link typed without "https://" still opens.
@@ -21,7 +22,7 @@ const MAX_WITH_LINES = 4;
 
 export default function AuthorLinks({ who = 'Author', ...p }: Props) {
   const email = typeof p.email === 'string' ? p.email.trim() : '';
-  const links: { key: string; icon: IconName; label: string; url: string }[] = [
+  const all: { key: string; icon: IconName; label: string; url: string }[] = [
     { key: 'website',    icon: 'link',      label: `${who} website`,            url: clean(p.website) },
     { key: 'email',      icon: 'envelope',  label: `Email ${who}`,              url: email ? `mailto:${email}` : '' },
     { key: 'twitter',    icon: 'x-logo',    label: `${who} on X`,               url: clean(p.twitter) },
@@ -33,7 +34,8 @@ export default function AuthorLinks({ who = 'Author', ...p }: Props) {
     // No standard glyph for these two, so they use the plain link icon.
     { key: 'deviantart', icon: 'link',      label: `${who} on DeviantArt`,      url: clean(p.deviantArt) },
     { key: 'filmfreeway', icon: 'link',     label: `${who} on FilmFreeway`,     url: clean(p.filmFreeway) },
-  ].filter(l => !!l.url);
+  ];
+  const links = all.filter(l => !!l.url);
 
   if (links.length === 0) return null;
   const lines = links.length <= MAX_WITH_LINES;
@@ -65,7 +67,7 @@ const styles = StyleSheet.create({
   line: { flex: 1, height: 1, marginHorizontal: 12 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, flexShrink: 1 },
   button: {
-    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(0,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(0,255,255,0.28)',
   },
 });
