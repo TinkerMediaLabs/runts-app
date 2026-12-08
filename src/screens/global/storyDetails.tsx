@@ -647,14 +647,6 @@ const handleDelete = (id: string) => {
                             <Text style={styles.author}>{narratorDisplay}</Text>
                         </View>
                     ) : null}
-
-                    {/* Original publication year, only when the CMS has one */}
-                    {story?.publishedYear ? (
-                        <View style={[styles.authorRow, { marginTop: 4 }]}>
-                            <Icon name="calendar" size={iconSize.xs} color={colors.textSecondary} />
-                            <Text style={styles.author}>{story.publishedYear}</Text>
-                        </View>
-                    ) : null}
                 </View>
 
                     {/* Primary + secondary tag, same pill as the story tiles */}
@@ -791,13 +783,21 @@ const handleDelete = (id: string) => {
                     ) : null}
 
                     {/* Story Format / POV — pills, same style as numListens (tone is a tag now, shown under Mood and tone) */}
-                    {(story?.storyFormat || story?.pov) ? (
+                    {(story?.storyFormat || story?.pov || story?.publishedYear) ? (
                         <View style={styles.statsRow}>
                             {story?.storyFormat ? (
                                 <StatPill icon="book" value={STORY_FORMATS[story.storyFormat] ?? story.storyFormat} />
                             ) : null}
                             {story?.pov ? (
                                 <StatPill icon="eye" value={POV_OPTIONS[story.pov] ?? story.pov} />
+                            ) : null}
+                            {/* Published year: a chip that opens every story from that year (served by Story.liveYear, not a tag) */}
+                            {story?.publishedYear ? (
+                                <TagChip
+                                    name={String(story.publishedYear)}
+                                    isErotic={story?.isErotic === 'true'}
+                                    onPress={() => navigation.navigate('YearStories', { year: story.publishedYear, erotic: story?.isErotic === 'true' })}
+                                />
                             ) : null}
                         </View>
                     ) : null}

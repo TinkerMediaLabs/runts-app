@@ -2,11 +2,14 @@ import { DynamoDBClient, UpdateItemCommand, GetItemCommand, QueryCommand, Delete
 import { DynamoDBStreamEvent, DynamoDBRecord } from 'aws-lambda';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { bandOf, liveTagBandOf } from './bands';
+import { liveYearOf } from './years';
 
 // Keeps the "live stories of a tag" indexes in step, whoever writes the data (CMS, publish Lambda,
 // restore scripts):
 //   Story.liveTagId    = primaryTagId while live === 'true', otherwise REMOVED (sparse index: drafts are
 //                        simply not in it, so tag pages never need to filter drafts out).
+//   Story.liveYear     = "<publishedYear>" while live (plus "E" for an erotic story), otherwise REMOVED (sparse): the
+//                        "live stories published in a year" index (see years.ts).
 //   PremiumAudio rows  = one row (id = the audio file path) per premium story, so audio-links can keep premium audio
 //                        from free listeners with a direct lookup by path.
 //   StoryTag.liveTagId = tagId while the story is live, otherwise removed.
@@ -114,10 +117,14 @@ async function handleStory(record: DynamoDBRecord) {
   const story: any = unmarshall(record.dynamodb.NewImage as any);
   const old: any = record.dynamodb.OldImage ? unmarshall(record.dynamodb.OldImage as any) : null;
 
+  // One write for both sparse index keys, and only when one of them is wrong (our own write's MODIFY event then
+  // finds both right and ends the chain).
   const wantLiveTag = liveOf(story) && story.primaryTagId ? story.primaryTagId : undefined;
-  if (story.liveTagId !== wantLiveTag) {
-    await setOrRemove(STORY_TABLE, { id: { S: story.id } }, { liveTagId: wantLiveTag });
-  }
+  const wantLiveYear = liveYearOf(liveOf(story), story.publishedYear, story.isErotic === 'true');
+  const indexFix: Record<string, string | undefined> = {};
+  if (story.liveTagId !== wantLiveTag) indexFix.liveTagId = wantLiveTag;
+  if (story.liveYear !== wantLiveYear) indexFix.liveYear = wantLiveYear;
+  if (Object.keys(indexFix).length) await setOrRemove(STORY_TABLE, { id: { S: story.id } }, indexFix);
   await syncPremiumAudio(story, old);
 
   // Propagate to this story's StoryTag rows only when live / publishedAt / duration actually changed.

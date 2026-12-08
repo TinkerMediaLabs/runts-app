@@ -398,6 +398,7 @@ Comment: a
       title: a.string().required(),
       titleLower: a.string(),   // lowercase title — sort key for title-prefix search
       liveTagId: a.string(),    // = primaryTagId while live==='true', otherwise absent (sparse). Maintained by tag-index-sync.
+      liveYear: a.string(),     // = "<publishedYear>" while live==='true' ("<year>E" if erotic), otherwise absent (sparse). Maintained by tag-index-sync.
       narratorNames: a.string().array(),   // denormalized by the CMS on save (no join at read time)
       audioUri: a.string(),
       summary: a.string(),
@@ -460,6 +461,7 @@ Comment: a
       index('liveTagId').sortKeys(['publishedAt']).name('byLiveTagAndPublishedAt'),
       index('liveTagId').sortKeys(['numListens']).name('byLiveTagAndListens'),
       index('liveTagId').sortKeys(['duration']).name('byLiveTagAndDuration'),
+      index('liveYear').sortKeys(['publishedAt']).name('byLiveYearAndPublishedAt'),
       index('authorId').sortKeys(['publishedAt']).name('byAuthorAndPublishedAt'),
       index('universeId').sortKeys(['publishedAt']).name('byUniverseAndPublishedAt'),
     ])
