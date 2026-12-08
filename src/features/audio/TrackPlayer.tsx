@@ -50,6 +50,7 @@ import { useStory } from '@/hooks/queries/useStories';
 import { useStoryScenes } from '@/hooks/queries/useStoryScenes';
 import SceneHero, { announceScene } from '@/features/audio/SceneHero';
 import { useTag } from '@/hooks/queries/useTagNames';
+import { useStoryWorldTag } from '@/hooks/queries/useStoryWorldTag';
 import { useStoryImage } from '@/hooks/queries/useStoryImage';
 
 import RatingModal from './RatingModal';
@@ -149,6 +150,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
   const hasScenes = scenes.length > 0;
   const { data: primaryTagData }   = useTag(currentStory?.primaryTagId);
   const { data: secondaryTagData } = useTag(currentStory?.secondaryTagId);
+  const { data: worldTag } = useStoryWorldTag(currentStory?.id);
 
   const { data: narratorNames = [] } = useStoryNarratorNames(currentStory?.id);
   const narratorDisplay = formatNarratorDisplay(narratorNames);
@@ -479,28 +481,59 @@ export default function TrackPlayerWidget({ expanded }: any) {
                       </View>
 
                     <View style={styles.actioncontainer}>
-                     <TouchableWithoutFeedback
-                      accessible={!!storyTags[0]?.name}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${storyTags[0]?.name ?? ''} genre`}
-                      accessibilityHint="Opens this tag"
-                      onPress={() => {
-                      if (currentStory?.primaryTagId) {
-                        navigate('TagHomeScreen', {
-                          id: currentStory.primaryTagId,
-                          name: storyTags[0]?.name ?? '',
-                        });
-                        collapsePlayer();
-                      }
-                    }}>
+                    {/* Primary genre, secondary genre and world: each opens its own tag page */}
+                    <View style={styles.pillRow}>
                       {storyTags[0]?.name ? (
-                        <View style={[styles.genrePill, storyTags[0]?.isErotic && styles.genrePillErotic]}>
-                          <Text style={[styles.genrePillText, storyTags[0]?.isErotic && styles.genrePillTextErotic]}>
-                            {storyTags[0].name}
-                          </Text>
-                        </View>
-                      ) : <View />}
-                    </TouchableWithoutFeedback>
+                        <TouchableWithoutFeedback
+                          accessibilityRole="button"
+                          accessibilityLabel={`${storyTags[0].name} genre`}
+                          accessibilityHint="Opens this tag"
+                          onPress={() => {
+                            if (currentStory?.primaryTagId) {
+                              navigate('TagHomeScreen', { id: currentStory.primaryTagId, name: storyTags[0].name });
+                              collapsePlayer();
+                            }
+                          }}>
+                          <View style={[styles.genrePill, storyTags[0]?.isErotic && styles.genrePillErotic]}>
+                            <Text style={[styles.genrePillText, storyTags[0]?.isErotic && styles.genrePillTextErotic]}>
+                              {storyTags[0].name}
+                            </Text>
+                          </View>
+                        </TouchableWithoutFeedback>
+                      ) : null}
+                      {storyTags[1]?.name && currentStory?.secondaryTagId ? (
+                        <TouchableWithoutFeedback
+                          accessibilityRole="button"
+                          accessibilityLabel={`${storyTags[1].name} genre`}
+                          accessibilityHint="Opens this tag"
+                          onPress={() => {
+                            navigate('TagHomeScreen', { id: currentStory.secondaryTagId, name: storyTags[1].name });
+                            collapsePlayer();
+                          }}>
+                          <View style={[styles.genrePill, storyTags[1]?.isErotic && styles.genrePillErotic]}>
+                            <Text style={[styles.genrePillText, storyTags[1]?.isErotic && styles.genrePillTextErotic]}>
+                              {storyTags[1].name}
+                            </Text>
+                          </View>
+                        </TouchableWithoutFeedback>
+                      ) : null}
+                      {worldTag?.name ? (
+                        <TouchableWithoutFeedback
+                          accessibilityRole="button"
+                          accessibilityLabel={`World: ${worldTag.name}`}
+                          accessibilityHint="Opens stories in this world"
+                          onPress={() => {
+                            navigate('TagHomeScreen', { id: worldTag.id, name: worldTag.name });
+                            collapsePlayer();
+                          }}>
+                          <View style={[styles.genrePill, worldTag.isErotic && styles.genrePillErotic]}>
+                            <Text style={[styles.genrePillText, worldTag.isErotic && styles.genrePillTextErotic]}>
+                              {worldTag.name}
+                            </Text>
+                          </View>
+                        </TouchableWithoutFeedback>
+                      ) : null}
+                    </View>
 
                     </View>
 
@@ -893,6 +926,12 @@ mini: {
     right: 0,
     alignItems: 'center',
     zIndex: 20,
+  },
+  pillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
   },
   actionbutton: {},
   actioncontainer: {
