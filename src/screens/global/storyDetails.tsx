@@ -114,12 +114,20 @@ const REACTION_EMOJIS: Record<string, string> = {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-    const StatPill = ({ icon, value, color }: { icon: any; value: string; color?: string }) => (
-        <View style={styles.statPill}>
-            <Icon name={icon} size={iconSize.xs} color={color ?? colors.textSecondary} />
-            <Text style={[styles.statText, color ? { color } : null]}>{value}</Text>
-        </View>
-    );
+    // A gray info chip. With onPress it is tappable (same look), for example the published year.
+    const StatPill = ({ icon, value, color, onPress, label, hint }: { icon: any; value: string; color?: string; onPress?: () => void; label?: string; hint?: string }) => {
+        const body = (
+            <View style={styles.statPill}>
+                <Icon name={icon} size={iconSize.xs} color={color ?? colors.textSecondary} />
+                <Text style={[styles.statText, color ? { color } : null]}>{value}</Text>
+            </View>
+        );
+        return onPress ? (
+            <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label ?? value} accessibilityHint={hint}>
+                {body}
+            </TouchableOpacity>
+        ) : body;
+    };
 
     const ActionBtn = ({
         onPress, children,
@@ -647,14 +655,6 @@ const handleDelete = (id: string) => {
                             <Text style={styles.author}>{narratorDisplay}</Text>
                         </View>
                     ) : null}
-
-                    {/* Original publication year, only when the CMS has one */}
-                    {story?.publishedYear ? (
-                        <View style={[styles.authorRow, { marginTop: 4 }]}>
-                            <Icon name="calendar" size={iconSize.xs} color={colors.textSecondary} />
-                            <Text style={styles.author}>{story.publishedYear}</Text>
-                        </View>
-                    ) : null}
                 </View>
 
                     {/* Primary + secondary tag, same pill as the story tiles */}
@@ -791,13 +791,23 @@ const handleDelete = (id: string) => {
                     ) : null}
 
                     {/* Story Format / POV — pills, same style as numListens (tone is a tag now, shown under Mood and tone) */}
-                    {(story?.storyFormat || story?.pov) ? (
+                    {(story?.storyFormat || story?.pov || story?.publishedYear) ? (
                         <View style={styles.statsRow}>
                             {story?.storyFormat ? (
                                 <StatPill icon="book" value={STORY_FORMATS[story.storyFormat] ?? story.storyFormat} />
                             ) : null}
                             {story?.pov ? (
                                 <StatPill icon="eye" value={POV_OPTIONS[story.pov] ?? story.pov} />
+                            ) : null}
+                            {/* Published year: the same gray chip as the others, tappable; opens every story from that year (served by Story.liveYear, not a tag) */}
+                            {story?.publishedYear ? (
+                                <StatPill
+                                    icon="calendar"
+                                    value={String(story.publishedYear)}
+                                    label={`Published ${story.publishedYear}`}
+                                    hint="Opens stories published this year"
+                                    onPress={() => navigation.navigate('YearStories', { year: story.publishedYear, erotic: story?.isErotic === 'true' })}
+                                />
                             ) : null}
                         </View>
                     ) : null}

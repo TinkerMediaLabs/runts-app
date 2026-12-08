@@ -1,9 +1,10 @@
-// Sets Story.liveTagId, StoryTag.liveTagId, StoryTag.publishedAt, StoryTag.durationBand and StoryTag.liveTagBand from the current data
+// Sets Story.liveTagId, Story.liveYear, StoryTag.liveTagId, StoryTag.publishedAt, StoryTag.durationBand and StoryTag.liveTagBand from the current data
 // (ground truth). The tag-index-sync Lambda keeps them current afterwards; run this once per
 // environment after the first deploy and after any table wipe/restore:
 //   npx tsx scripts/backfillTagIndexes.ts <table-suffix>      (suffix WITHOUT "-NONE")
 import { DynamoDBClient, ScanCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { bandOf, liveTagBandOf } from '../amplify/functions/tag-index-sync/bands';
+import { liveYearOf } from '../amplify/functions/tag-index-sync/years';
 
 const suffix = process.argv[2];
 if (!suffix) { console.error('Usage: npx tsx scripts/backfillTagIndexes.ts <table-suffix>'); process.exit(1); }
@@ -43,7 +44,11 @@ async function main() {
     byId.set(id, s);
     const live = s.live?.S === 'true';
     const want = live && s.primaryTagId?.S ? s.primaryTagId.S : undefined;
-    if (s.liveTagId?.S !== want) { await setOrRemove(`Story-${suffix}-NONE`, id, { liveTagId: want }); storiesSet++; }
+    const wantYear = liveYearOf(live, s.publishedYear?.N, s.isErotic?.S === 'true');
+    const fix: Record<string, string | undefined> = {};
+    if (s.liveTagId?.S !== want) fix.liveTagId = want;
+    if (s.liveYear?.S !== wantYear) fix.liveYear = wantYear;
+    if (Object.keys(fix).length) { await setOrRemove(`Story-${suffix}-NONE`, id, fix); storiesSet++; }
   }
   const links = await scanAll(`StoryTag-${suffix}-NONE`);
   let linksSet = 0, orphan = 0;

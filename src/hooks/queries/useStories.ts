@@ -84,6 +84,29 @@ export function useStoriesByTagPaginated(tagId: string) {
   });
 }
 
+// ─── Live stories published in one year, newest first (for the year page) ───────────────────────────────
+// `liveYear` is the sparse key the tag-index-sync Lambda keeps on every live story that has a published year:
+// "<year>", or "<year>E" for an erotic story (see amplify/functions/tag-index-sync/years.ts). One exact indexed
+// query per page, so it stays fast at any catalog size.
+export function useStoriesByYear(liveYear: string, pageSize: number = 20) {
+  return useInfiniteQuery({
+    queryKey: ['stories', 'year', liveYear, pageSize],
+    queryFn: async ({ pageParam }: { pageParam: string | null }) => {
+      const client = generateClient<Schema>();
+      const { data, errors, nextToken } = await client.models.Story.listStoryByLiveYearAndPublishedAt(
+        { liveYear },
+        { sortDirection: 'DESC', limit: pageSize, nextToken: pageParam ?? undefined }
+      );
+      if (errors) throw new Error(errors[0].message);
+      return { items: data ?? [], nextToken: nextToken ?? null };
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextToken,
+    enabled: !!liveYear,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
 // ─── Stories by tag sorted by listens (trending) ─────────────────────────────
 export function useStoriesByTagTrending(tagId: string) {
   return useQuery({
