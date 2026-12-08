@@ -2781,6 +2781,13 @@
               "isRequired": false,
               "attributes": []
             },
+            "liveYear": {
+              "name": "liveYear",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
             "narratorNames": {
               "name": "narratorNames",
               "isArray": true,
@@ -3291,6 +3298,17 @@
                 "fields": [
                   "liveTagId",
                   "duration"
+                ]
+              }
+            },
+            {
+              "type": "key",
+              "properties": {
+                "name": "byLiveYearAndPublishedAt",
+                "queryField": "listStoryByLiveYearAndPublishedAt",
+                "fields": [
+                  "liveYear",
+                  "publishedAt"
                 ]
               }
             },
