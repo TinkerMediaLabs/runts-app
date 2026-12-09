@@ -13,10 +13,12 @@ import { useStoryImage } from '../../hooks/queries/useStoryImage';
 
 import { CachedImageBackground } from '../common/CachedImage';
 import { colors } from '@/theme/colors';
+import { genreTileHeight } from '@/lib/genreTile';
 import { radius } from '@/theme/tokens';
 import FollowBadge from '../common/FollowBadge';
 import { useIsTagFollowed } from '../../hooks/queries/useTagFollowing';
 const { width } = Dimensions.get('window');
+const TILE_HEIGHT = genreTileHeight(width);
 
 // One scrim for every genre tile: 65% black across the bottom third, fading to clear at the top.
 const TILE_SCRIM = ['#000000a5', '#000000a5', 'transparent'] as const;
@@ -188,7 +190,7 @@ const styles_local = StyleSheet.create({
     },
     tileImage: {
         width: '100%',
-        height: 160,
+        height: TILE_HEIGHT,
         borderRadius: radius.lg,
         justifyContent: 'flex-end',
     },
