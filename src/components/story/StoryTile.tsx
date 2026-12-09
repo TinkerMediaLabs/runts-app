@@ -40,7 +40,6 @@ const TIMING = { duration: 220, easing: Easing.out(Easing.quad) };
 const StoryTile = ({
     title,
     primaryTag,
-    secondaryTag,
     summary,
     imageUri,
     nsfw,
@@ -169,7 +168,7 @@ const StoryTile = ({
                             <View style={styles.infoRow}>
                         {/* Duration — replaces numListens/headphones */}
                             {duration > 0 && (
-                                <View style={styles.metaRow}>
+                                <View style={[styles.metaRow, primaryTag ? { marginRight: 0 } : null]}>
                                     <Icon
                                         name={durationDisplay.icon}
                                         size={iconSize.xs}
@@ -181,19 +180,14 @@ const StoryTile = ({
                                 </View>
                             )}
                             <DownloadBadge storyId={id} />
-                            {/* Tag pills — moved here from expanded view */}
-                            {(primaryTag || secondaryTag) ? (
+                            {/* Primary genre only, after a divider. The secondary genre is left out on purpose so this
+                                row rarely wraps to a second line (the tile is designed for three lines). */}
+                            {duration > 0 && primaryTag ? <Text style={styles.metaDivider}>|</Text> : null}
+                            {primaryTag ? (
                                 <View style={styles.tagRow}>
-                                    {primaryTag ? (
-                                        <View style={styles.tagPill}>
-                                            <Text style={styles.tagPillText}>{primaryTag}</Text>
-                                        </View>
-                                    ) : null}
-                                    {secondaryTag ? (
-                                        <View style={styles.tagPill}>
-                                            <Text style={styles.tagPillText}>{secondaryTag}</Text>
-                                        </View>
-                                    ) : null}
+                                    <View style={styles.tagPill}>
+                                        <Text style={styles.tagPillText} numberOfLines={1}>{primaryTag}</Text>
+                                    </View>
                                 </View>
                             ) : null}
                             </View>
@@ -358,6 +352,10 @@ const styles = StyleSheet.create({
         fontSize: fontSizes.caption,
         color: AUTHOR_COLOR,
         flex: 1,
+    },
+    metaDivider: {
+        fontSize: fontSizes.caption,
+        color: colors.textSecondary,
     },
     durationText: {
         fontSize: fontSizes.caption,

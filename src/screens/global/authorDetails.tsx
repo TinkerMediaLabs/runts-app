@@ -45,7 +45,13 @@ import { askForAccount } from '../../lib/requireAccount';
 import Icon from '@/components/common/Icon';
 const { width } = Dimensions.get('window');
 const AVATAR_SIZE   = 100;
-const HEADER_H      = 260;
+// The page content scrolls up under the sticky bar from the first pixel of scrolling, so the bar's background has to be
+// in place almost straight away; otherwise the buttons sit over the avatar and name with nothing behind them.
+const BAR_FADE_START = 10;
+const BAR_FADE_END   = 70;
+// The author's name in the bar appears as the name in the page scrolls out from under it.
+const TITLE_FADE_START = 110;
+const TITLE_FADE_END   = 170;
 const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
 
 // ---------------------------------------------------------------------------
@@ -157,12 +163,12 @@ const CreatorProfile = () => {
     const topBarStyle = useAnimatedStyle(() => ({
         backgroundColor: interpolateColor(
             scrollY.value,
-            [HEADER_H - 80, HEADER_H],
+            [BAR_FADE_START, BAR_FADE_END],
             ['transparent', '#111']
         ),
         borderBottomWidth: interpolate(
             scrollY.value,
-            [HEADER_H - 20, HEADER_H],
+            [BAR_FADE_START + 20, BAR_FADE_END],
             [0, StyleSheet.hairlineWidth],
             Extrapolation.CLAMP
         ),
@@ -171,7 +177,7 @@ const CreatorProfile = () => {
     const titleStyle = useAnimatedStyle(() => ({
         opacity: interpolate(
             scrollY.value,
-            [HEADER_H - 60, HEADER_H],
+            [TITLE_FADE_START, TITLE_FADE_END],
             [0, 1],
             Extrapolation.CLAMP
         ),
