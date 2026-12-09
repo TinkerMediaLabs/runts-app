@@ -91,7 +91,9 @@ import TagPill from '@/components/common/TagPill';
 // ---------------------------------------------------------------------------
 
 const { width, height } = Dimensions.get('window');
-const HERO_HEIGHT            = 340;
+// Phones keep the 340 hero. On a tablet the same height would crop the artwork into a thin wide strip, so the
+// hero grows with the width (5:3), up to 480.
+const HERO_HEIGHT            = width >= 600 ? Math.min(Math.round(width * 0.6), 480) : 340;
 const HEADER_THRESHOLD_START = HERO_HEIGHT - 120;
 const HEADER_THRESHOLD_END   = HERO_HEIGHT - 60;
 
