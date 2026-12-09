@@ -11,10 +11,11 @@ import { Analytics } from '@/lib/analytics';
 import NewDot from '../common/NewDot';
 import { navigate } from '@/navigation/RootNavigator';
 import { colors } from '@/theme/colors';
+import { genreTileHeight } from '@/lib/genreTile';
 import { fontSizes, radius } from '@/theme/tokens';
 
 const { width } = Dimensions.get('window');
-const TILE_HEIGHT = 160;   // same as the primary genre tiles
+const TILE_HEIGHT = genreTileHeight(width);   // same as the primary genre tiles
 
 // A followed genre as a full-width tile, the same size and feel as the primary genre tiles. With a picture it looks
 // like them. Without one (most genres) it gets a deep gradient, a big faint initial and the story count, so it
