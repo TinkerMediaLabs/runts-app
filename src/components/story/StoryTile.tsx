@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, TouchableWithoutFeedback, Image, StyleSheet } from 'react-native';
+import { View, TouchableWithoutFeedback, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import { TouchableOpacity } from 'react-native-gesture-handler';
 import Animated, {
@@ -60,6 +60,11 @@ const StoryTile = ({
 }: any) => {
 
     const tileTipRef = useTipTarget(tipTarget);
+
+    // Phones keep the 200 artwork. On a tablet that height would crop it into a thin wide strip, so it grows with the
+    // width, up to 460.
+    const { width: windowWidth } = useWindowDimensions();
+    const expandedImageHeight = windowWidth >= 600 ? Math.min(Math.round((windowWidth - 40) * 0.6), 460) : 200;
 
     const openStory = useOpenStory();
 
@@ -226,7 +231,7 @@ const StoryTile = ({
                                 <View>
                                     <CachedImage
                                         source={{ uri: imageUri }}
-                                        style={styles.expandedImage}
+                                        style={[styles.expandedImage, { height: expandedImageHeight }]}
                                         resizeMode="cover"
                                     />
                                     {licenseType === 'runts_exclusive' && (
