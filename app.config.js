@@ -58,8 +58,15 @@ export default ({ config }) => ({
   android: {
     ...config.android,
     package: env.androidPackage,
-    // The image picker adds microphone access by default; the app never records audio.
-    blockedPermissions: ['android.permission.RECORD_AUDIO'],
+    // The image picker adds microphone access by default; the app never records audio. The other three are Expo
+    // defaults the app does not use (downloads live in the app's own folder, and nothing draws over other apps), and
+    // Play reviews each of them.
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+    ],
     googleServicesFile: './google-services.json', 
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
@@ -95,6 +102,7 @@ plugins: [
     './plugins/withAndroidAuto', // lists the app in Android Auto
     './plugins/withLargeScreenOptOut', // keeps the portrait phone layout on Android 16 tablets and foldables
     './plugins/withOptionalFeatures', // portrait and wifi are optional so Play does not hide the app from devices
+    './plugins/withoutMicrophoneService', // drops expo-audio's unused microphone foreground service (Play would ask to declare it)
     [
         'expo-build-properties',
         {
