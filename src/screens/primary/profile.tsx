@@ -14,6 +14,7 @@ import { useApp } from '@/context/AppContext';
 import { uploadProfilePicture } from '../../services/auth';
 
 import { useFollowingCount } from '../../hooks/queries/useAuthorFollowing';
+import { useFollowingNarratorCount } from '../../hooks/queries/useNarratorFollowing';
 
 import { CachedImage } from '../../components/common/CachedImage';
 import { colors } from '@/theme/colors';
@@ -80,7 +81,10 @@ const ProfileScreen = ({ navigation }: any) => {
     const { userId, profile, updateProfilePic } = useApp();
     const insets = useSafeAreaInsets();
 
-    const { data: followingCount = 0 } = useFollowingCount();
+    // Authors and narrators together: the tile opens the Following screen, which has a tab for each.
+    const { data: followedAuthors = 0 } = useFollowingCount();
+    const { data: followedNarrators = 0 } = useFollowingNarratorCount();
+    const followingCount = followedAuthors + followedNarrators;
 
     const [uploadingPhoto, setUploadingPhoto] = useState(false);
     const [imageError, setImageError] = useState(false);
@@ -231,8 +235,8 @@ const ProfileScreen = ({ navigation }: any) => {
         {
             id: '6',
             icon: 'user-friends',
-            title: 'Followed Authors',
-            description: `${followingCount} author${followingCount !== 1 ? 's' : ''} followed`,
+            title: 'Followed Creators',
+            description: `${followingCount} creator${followingCount !== 1 ? 's' : ''} followed`,
             onPress: () => navigation.navigate('AuthorFollowing'),
         },
     ];
