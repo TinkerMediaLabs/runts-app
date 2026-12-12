@@ -9,6 +9,8 @@ import { askForAccount } from '@/lib/requireAccount';
 import { PREMIUM_REQUIRED_MESSAGE, requestPremiumSheet } from '@/lib/premiumGate';
 import { useApp } from '@/context/AppContext';
 import { useQueryClient } from '@tanstack/react-query';
+import { getFreeStatus } from '@/lib/freeStory';
+import { isFreeLocked } from '@/lib/freeStoryRule';
 
 // `sourceOverride` labels plays that start somewhere with its own name (e.g. "continue").
 const useOnPlay = (sourceOverride?: string) => {
@@ -45,8 +47,14 @@ const useOnPlay = (sourceOverride?: string) => {
     // A premium story for someone without Premium: show the sheet at once, before any network call. The caller's
     // flag wins; otherwise the phone's saved copy of the story. (The server still refuses the audio either way.)
     if (!userIsPremium) {
-      const flag = isPremium ?? (queryClient.getQueryData(['story', id]) as any)?.isPremium;
-      if (flag === true) { requestPremiumSheet(title); return; }
+      const free = getFreeStatus();
+      if (free?.enabled) {
+        // Free story rule: every story is Premium except their free story, or any story while their free slot is open.
+        if (isFreeLocked(free, false, id)) { requestPremiumSheet(title); return; }
+      } else {
+        const flag = isPremium ?? (queryClient.getQueryData(['story', id]) as any)?.isPremium;
+        if (flag === true) { requestPremiumSheet(title); return; }
+      }
     }
     // On the story's own page the source was set when it was opened; anywhere else, this is where the play started.
     if (sourceOverride || routeName !== 'StoryScreen') Analytics.noteSource(id, sourceOverride ?? source);

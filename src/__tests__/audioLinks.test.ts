@@ -95,3 +95,16 @@ describe('guest links', () => {
     expect(() => validateStoryIds(Array.from({ length: MAX_GUEST_STORIES + 1 }, (_, i) => `s${i}`))).toThrow();
   });
 });
+
+describe('guest audio under the free story rule', () => {
+  const story = { id: 's1', live: true, isErotic: false, isPremium: false, imageUri: 'stories/s1/cover.jpg', audioUri: 'stories/audio/s1.mp3', previewUri: 'stories/previews/s1.mp3' } as any;
+  it('a guest still gets the audio of a free story when the rule is off', () => {
+    expect(guestAllowedPaths([story]).has('stories/audio/s1.mp3')).toBe(true);
+  });
+  it('a guest gets no story audio when the rule is on, but keeps the cover and the preview', () => {
+    const allowed = guestAllowedPaths([story], { audio: false });
+    expect(allowed.has('stories/audio/s1.mp3')).toBe(false);
+    expect(allowed.has('stories/s1/cover.jpg')).toBe(true);
+    expect(allowed.has('stories/previews/s1.mp3')).toBe(true);
+  });
+});

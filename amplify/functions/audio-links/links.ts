@@ -58,13 +58,15 @@ export function validateStoryIds(input: unknown): string[] {
 }
 
 /** Audio (and covers) of the named stories that a guest may have. */
-export function guestAllowedPaths(stories: GuestStory[]): Set<string> {
+// With the free story rule on (`audio: false`) a guest gets no story audio at all: a full listen needs an account.
+export function guestAllowedPaths(stories: GuestStory[], opts: { audio?: boolean } = {}): Set<string> {
+  const audioOk = opts.audio !== false;
   const allowed = new Set<string>();
   for (const s of stories) {
     if (!isTrue(s.live) || isTrue(s.isErotic)) continue;
     // The 30-second preview clip (stories/previews/) is safe for guests even when the story is premium: it is the teaser.
     for (const img of [s.imageUri, s.tileImageUri, s.previewUri]) if (typeof img === 'string' && img.startsWith('stories/')) allowed.add(img);
-    if (!isTrue(s.isPremium) && typeof s.audioUri === 'string' && s.audioUri.startsWith('stories/')) allowed.add(s.audioUri);
+    if (audioOk && !isTrue(s.isPremium) && typeof s.audioUri === 'string' && s.audioUri.startsWith('stories/')) allowed.add(s.audioUri);
   }
   return allowed;
 }

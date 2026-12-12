@@ -3,6 +3,7 @@ import { eroticPin } from '../functions/erotic-pin/resource';
 import { uploadUrl } from '../functions/upload-url/resource';
 import { deleteAccount } from '../functions/delete-account/resource';
 import { claimFreePremium } from '../functions/claim-free-premium/resource';
+import { freeStory } from '../functions/free-story/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
 import { carPass } from '../functions/car-pass/resource';
@@ -744,6 +745,24 @@ Comment: a
       allow.group('admin').to(['read', 'delete']),
     ]),
 
+  // ── FreeStory: each person's one free story (one row per person, id = their user id) ──
+  // Written only by the audio-links function (when they press play on a story with their slot open) and the free-story
+  // function (finish / release). Nobody reads or writes it from the app; the app asks the freeStory mutation instead.
+  // See functions/free-story/core.ts for the rule. Times are milliseconds since 1970.
+  FreeStory: a
+    .model({
+      id: a.id().required(),
+      storyId: a.string(),
+      audioPath: a.string(),
+      startedAt: a.float(),
+      finishedAt: a.float(),
+      releaseCount: a.integer(),
+      lastReleaseAt: a.float(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read', 'delete']),
+    ]),
+
   // ── StoryListenDay ────────────────────────────────────────────────────────
   // Plays per story per UTC day (id = `${day}#${storyId}`, day = YYYY-MM-DD). listens-aggregator adds to it
   // in the same batches that update Story.numListens, so a play costs no extra write at play time.
@@ -889,7 +908,7 @@ Comment: a
   // Signed 7-day CDN links for story audio (see functions/audio-links). Returns JSON: { expiresAt, links: [{ path, url }] }.
   getAudioLinks: a
     .mutation()
-    .arguments({ paths: a.string().array().required(), storyIds: a.string().array() })
+    .arguments({ paths: a.string().array().required(), storyIds: a.string().array(), startStoryId: a.string() })
     .returns(a.string())
     .authorization(allow => [allow.authenticated(), allow.guest()])
     .handler(a.handler.function(audioLinks)),
@@ -905,6 +924,13 @@ Comment: a
     .returns(a.boolean())
     .authorization(allow => [allow.authenticated()])
     .handler(a.handler.function(deleteAccount)),
+  // The signed-in person's free story: action 'status', 'finish' or 'release' (see functions/free-story). Returns JSON.
+  freeStory: a
+    .mutation()
+    .arguments({ action: a.string().required(), storyId: a.string() })
+    .returns(a.string())
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(freeStory)),
   // The signed-in user claims 3 free months of Premium, once, while the offer is open (see functions/claim-free-premium).
   // Returns 'granted', 'already_claimed' or 'offer_closed'.
   claimFreePremium: a

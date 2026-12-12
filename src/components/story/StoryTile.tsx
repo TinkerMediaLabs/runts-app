@@ -29,6 +29,7 @@ import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
 import { shareStory } from '@/lib/shareStory';
 import PremiumBadge from '@/components/common/PremiumBadge';
+import { useShowPremium } from '@/hooks/useShowPremium';
 import Icon from '@/components/common/Icon';
 import { TILE_BG, AUTHOR_COLOR } from '@/theme/tileColors';
 
@@ -60,6 +61,7 @@ const StoryTile = ({
 }: any) => {
 
     const tileTipRef = useTipTarget(tipTarget);
+    const showPremium = useShowPremium(id, isPremium);
 
     // Phones keep the 200 artwork. On a tablet that height would crop it into a thin wide strip, so it grows with the
     // width, up to 460.
@@ -151,7 +153,7 @@ const StoryTile = ({
                         {/* Artwork — animates to 0 width on expand */}
                         <Animated.View style={[styles.artwork, artworkStyle, { overflow: 'hidden' }]}>
                             <CachedImage source={{ uri: imageUri }} style={StyleSheet.absoluteFill} />
-                            {isPremium === true && <PremiumBadge compact />}
+                            {showPremium && <PremiumBadge compact />}
                         </Animated.View>
 
                         {/* Text block — flex:1 so it fills the space left by artwork */}

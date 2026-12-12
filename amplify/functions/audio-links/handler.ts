@@ -2,6 +2,8 @@ import { getSignedUrl } from '@aws-sdk/cloudfront-signer';
 import { DynamoDBClient, BatchGetItemCommand, QueryCommand } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { validatePaths, buildLinks, validateStoryIds, guestAllowedPaths, assertGuestPaths, eroticPathSet, needsEroticList, type GuestStory } from './links';
+import { gateFreeAudio } from '../free-story/gate';
+import { readFreeRecord, writeFreeRecord, readIntervalDays, readFreeStoryMode } from '../free-story/store';
 import { createPremiumChecker, premiumAudioSet, splitPremiumPaths, needsPremiumList } from './premium';
 
 const dynamo = new DynamoDBClient({});
@@ -92,16 +94,40 @@ export const handler = async (event: any): Promise<string> => {
       for (const item of res.Responses?.[table] ?? []) stories.push(unmarshall(item) as GuestStory);
     }
     const erotic = needsEroticList(paths) ? await eroticPaths(table, tagTable) : new Set<string>();
-    assertGuestPaths(paths, guestAllowedPaths(stories), erotic);
+    assertGuestPaths(paths, guestAllowedPaths(stories, { audio: !(await readFreeStoryMode(process.env.SETTING_TABLE_NAME)) }), erotic);
   }
 
   // The CMS (admin group) previews and plays everything, premium or not.
   const isAdmin = Array.isArray(event.identity?.groups) && event.identity.groups.includes('admin');
+  const settings = process.env.SETTING_TABLE_NAME;
+  const freeTable = process.env.FREE_STORY_TABLE_NAME;
   if (signedIn && !isAdmin && needsPremiumList(paths)) {
-    const table = process.env.PREMIUM_AUDIO_TABLE_NAME;
-    if (!table) throw new Error('Audio links are not configured');
-    const { open, locked } = splitPremiumPaths(paths, await premiumAmong(table, paths.filter(p => p.startsWith('stories/audio/'))));
-    if (locked.length && !(await isPremiumUser(event.identity.sub))) paths = open;
+    if (await readFreeStoryMode(settings) && freeTable) {
+      // Free story rule: every story is Premium. A free person gets only their one free story (see functions/free-story).
+      if (!(await isPremiumUser(event.identity.sub))) {
+        const userId: string = event.identity.sub;
+        const storyTable = process.env.STORY_TABLE_NAME;
+        const startStoryId = typeof event.arguments?.startStoryId === 'string' ? event.arguments.startStoryId : undefined;
+        const gate = await gateFreeAudio(paths, startStoryId, {
+          now: Date.now(),
+          intervalDays: await readIntervalDays(settings),
+          readRecord: () => readFreeRecord(freeTable, userId),
+          writeStart: (next, prev) => writeFreeRecord(freeTable, userId, next, prev),
+          storyAudio: async (id) => {
+            if (!storyTable) return null;
+            const res = await dynamo.send(new BatchGetItemCommand({ RequestItems: { [storyTable]: { Keys: [{ id: { S: id } }], ProjectionExpression: 'id, live, audioUri' } } }));
+            const item = res.Responses?.[storyTable]?.[0];
+            return item ? (unmarshall(item) as { audioUri?: unknown; live?: unknown }) : null;
+          },
+        });
+        paths = gate.paths;
+      }
+    } else {
+      const table = process.env.PREMIUM_AUDIO_TABLE_NAME;
+      if (!table) throw new Error('Audio links are not configured');
+      const { open, locked } = splitPremiumPaths(paths, await premiumAmong(table, paths.filter(p => p.startsWith('stories/audio/'))));
+      if (locked.length && !(await isPremiumUser(event.identity.sub))) paths = open;
+    }
   }
 
   const privateKey = Buffer.from(keyB64, 'base64').toString('utf8');

@@ -27,7 +27,9 @@ const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
  */
 type LocalMode = 'uri' | 'path' | 'remote';
 
-async function resolveAudioUrl(url: string, localMode: LocalMode = 'uri'): Promise<string> {
+// `startStoryId`: set when the person pressed play on a story under the free story rule, so the server may start it as
+// their free story. It also skips the saved link, so a free story is never played from an old link.
+async function resolveAudioUrl(url: string, localMode: LocalMode = 'uri', startStoryId?: string): Promise<string> {
   // Already a full URL — pass through
   if (url.startsWith('https://') || url.startsWith('http://')) {
     return url;
@@ -62,7 +64,7 @@ async function resolveAudioUrl(url: string, localMode: LocalMode = 'uri'): Promi
   if (isCdnPath(url)) {
     const isAudio = url.startsWith('stories/audio/');
     try {
-      const cdn = await audioLinks.getOne(url);
+      const cdn = await audioLinks.getOne(url, startStoryId ? { startStoryId, fresh: true } : undefined);
       if (cdn) return cdn;
     } catch (e) {
       if (isAudio) throw e;
@@ -114,6 +116,9 @@ class AudioEngine {
   private currentTrack: Track | null = null;
   private lastRecoveryAt = 0;
   private localMode: LocalMode = 'uri';
+  // True when this play may start the person's free story (free story rule on, and not the story they already have): the play
+  // asks the server, which starts it. Otherwise the saved link is used.
+  freeRuleOn = false;
   private playingLocal = false;
   private errorSub: { remove: () => void } | null = null;
 
@@ -204,7 +209,7 @@ async play(track: Track, startAt: number = 0) {
     }
     // 'remote' is only a per-story rescue; the next story starts from the saved file again.
     if (this.localMode === 'remote') this.localMode = 'uri';
-    const resolvedUrl = await resolveAudioUrl(track.url, this.localMode);
+    const resolvedUrl = await resolveAudioUrl(track.url, this.localMode, this.freeRuleOn ? track.id : undefined);
     this.playingLocal = resolvedUrl.startsWith('file://') || resolvedUrl.startsWith('/');
 
     await TrackPlayer.stop();

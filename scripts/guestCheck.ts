@@ -34,9 +34,22 @@ async function main() {
     const r = await client.mutations.getAudioLinks({ paths, storyIds });
     return { ok: !r.errors?.length && !!r.data, err: r.errors?.[0]?.message ?? '' };
   };
+  // Free story rule (AppSetting freeStoryMode = on): story audio needs an account, so a guest gets only the cover and the 30-second preview.
+  const modeRow: any = (await client.models.AppSetting.get({ id: 'freeStoryMode' })).data;
+  const freeRule = modeRow?.value === 'on';
+  console.log(`INFO  free story rule is ${freeRule ? 'ON' : 'off'} in ${env}`);
   if (free) {
-    const a = await ask([free.imageUri, free.audioUri], [free.id]);
-    ok('guest gets cover + preview audio of a free story', a.ok, a.err);
+    if (freeRule) {
+      const full = await ask([free.imageUri, free.audioUri], [free.id]);
+      ok('guest is refused the full audio of any story (free story rule on)', !full.ok, full.err);
+      if (free.previewUri) {
+        const pv = await ask([free.imageUri, free.previewUri], [free.id]);
+        ok('guest still gets the cover + 30-second preview', pv.ok, pv.err);
+      } else console.log('SKIP  that story has no preview clip');
+    } else {
+      const a = await ask([free.imageUri, free.audioUri], [free.id]);
+      ok('guest gets cover + preview audio of a free story', a.ok, a.err);
+    }
   } else console.log('SKIP  no free live story found');
   if (erotic) {
     const a = await ask([erotic.imageUri], [erotic.id]);

@@ -23,6 +23,9 @@ import { endedNaturally } from '@/lib/carPlayback';
 import { stopPreview } from '@/features/audio/preview';
 import { getDataAccess } from '../lib/dataAccess';
 import { askForAccount } from '../lib/requireAccount';
+import { audioLinks } from '../lib/audioLinks';
+import { FREE_START_SECONDS } from '../lib/freeStoryRule';
+import { refreshFreeStory, getFreeStatus, noteFreeStart, markFreeStartLocal, finishFreeStory, releaseFreeStory, resetFreeStory, setFreeStoryPremium } from '../lib/freeStory';
 
 const client = generateClient<Schema>();
 
@@ -70,7 +73,16 @@ export const PlayerProvider = ({ children }: any) => {
     const eroticInPlaylistRef = useRef(eroticInPlaylist);
     const isPremiumRef         = useRef(isPremium);
     const lastPlayedStoryIdRef = useRef<string | null>(null);
-    useEffect(() => { isPremiumRef.current = isPremium; }, [isPremium]);
+    useEffect(() => { isPremiumRef.current = isPremium; setFreeStoryPremium(isPremium); }, [isPremium]);
+
+    // Free story rule: a story started with the free slot counts as started after FREE_START_SECONDS of listening. If the
+    // person leaves before that, the slot is given back (the server allows it only just after the start, and only a few times a day).
+    const freeWatchRef = useRef<{ storyId: string; playedMs: number } | null>(null);
+    const releaseEarlyFreeStory = async () => {
+        const w = freeWatchRef.current;
+        freeWatchRef.current = null;
+        if (w && w.playedMs < FREE_START_SECONDS * 1000) { Analytics.freeStoryReleased({ storyId: w.storyId }); await releaseFreeStory(w.storyId); }
+    };
     useEffect(() => { eroticEnabledRef.current    = eroticEnabled;    }, [eroticEnabled]);
     useEffect(() => { eroticInPlaylistRef.current = eroticInPlaylist; }, [eroticInPlaylist]);
 
@@ -129,6 +141,14 @@ export const PlayerProvider = ({ children }: any) => {
             title: track?.title ?? '',
             author: track?.artist,
         });
+
+        // Free story rule: reaching the end uses up their free story. The saved link is dropped so it cannot be replayed from the cache.
+        if (!isPremiumRef.current && getFreeStatus()?.enabled && getFreeStatus()?.activeStoryId === storyId) {
+            if (freeWatchRef.current?.storyId === storyId) freeWatchRef.current = null;
+            if (track?.url) audioLinks.forget(track.url);
+            Analytics.freeStoryFinished({ storyId });
+            finishFreeStory(storyId);
+        }
 
         try {
             const { userId } = await getCurrentUser();
@@ -230,6 +250,7 @@ export const PlayerProvider = ({ children }: any) => {
         stopProgressTracking();
         progressInterval.current = setInterval(async () => {
             if (!isPlayingRef.current) return;
+            if (freeWatchRef.current?.storyId === storyId) freeWatchRef.current.playedMs += PROGRESS_INTERVAL_MS;
             try {
                 const position = audioEngine.getCurrentPosition();
                 if (position > 0) {
@@ -261,6 +282,10 @@ export const PlayerProvider = ({ children }: any) => {
     const playTrack = async (track: Track, startOverride?: number) => {
         // Guests cannot play full stories (every normal entry point asks first; this is the backstop).
         if (getDataAccess() === 'guest') { askForAccount('listen to the full story', track?.id ? { kind: 'story', id: track.id } : undefined); return; }
+        // Leaving a free story inside its first minute gives the free slot back, before this play asks for one.
+        if (freeWatchRef.current && freeWatchRef.current.storyId !== track?.id) await releaseEarlyFreeStory();
+        // Free story rule: know where their free story stands before deciding (cheap when loaded in the last minute).
+        if (!isPremiumRef.current) { try { await refreshFreeStory(); } catch { /* offline: the server still enforces */ } }
         // Backstop for a lapsed subscriber: pinned, downloaded or bookmarked Premium / erotic stories do not start.
         if (track?.id) {
             try {
@@ -306,7 +331,19 @@ export const PlayerProvider = ({ children }: any) => {
             const needsSeek = seekTarget > 0 && audioEngine.currentId !== track.id;
             if (needsSeek) setState(prev => ({ ...prev, isResuming: true }));
 
+            const freeBefore = getFreeStatus();
+            const freeRule = !isPremiumRef.current && !!freeBefore?.enabled;
+            const newFreeStart = freeRule && freeBefore!.activeStoryId !== track.id;
+            // Only a NEW free start asks the server (it starts the story). Resuming the free story they already have plays from
+            // the saved link at once, so Continue Listening is as fast as before.
+            audioEngine.freeRuleOn = newFreeStart;
+            if (newFreeStart) markFreeStartLocal(track.id);
             await audioEngine.play(track, needsSeek ? seekTarget : (startOverride ?? 0));
+            if (newFreeStart) {
+                freeWatchRef.current = { storyId: track.id, playedMs: 0 };
+                Analytics.freeStoryStarted({ storyId: track.id, intervalDays: freeBefore?.intervalDays });
+                noteFreeStart();   // look again: the other tiles turn Premium and the unlock reminder is set
+            }
             if (needsSeek) {
                 let there = await audioEngine.waitForPosition(seekTarget, 4000);
                 if (!there) {
@@ -361,6 +398,7 @@ export const PlayerProvider = ({ children }: any) => {
                 playError:    err instanceof Error ? err.message : 'Failed to load audio. Please try again.',
             }));
             stopProgressTracking();
+            if (!isPremiumRef.current) refreshFreeStory(true).catch(() => {});   // undo the early lock if the server refused
             console.error('PLAY ERROR', err);
         }
     };
@@ -521,6 +559,7 @@ export const PlayerProvider = ({ children }: any) => {
         setState(prev => ({ ...prev, playError: null }));
 
     const clearTrack = async () => {
+        await releaseEarlyFreeStory();
         setKeepGoingStoryId(null);
         setSleepTimer(null);
         stopProgressTracking();
@@ -628,7 +667,7 @@ export const PlayerProvider = ({ children }: any) => {
                 genrePremium = data?.isPremiumGenre === true;
             } catch { /* treat as not premium: the story page still locks it */ }
         }
-        return storyBlock(story, genrePremium, isPremiumRef.current, eroticEnabledRef.current);
+        return storyBlock(story, genrePremium, isPremiumRef.current, eroticEnabledRef.current, getFreeStatus());
     };
 
     // ── Playlist — filters erotic based on current settings ───────────────────
@@ -704,7 +743,7 @@ export const PlayerProvider = ({ children }: any) => {
 
     useEffect(() => {
         const unsubscribe = Hub.listen('auth', ({ payload }) => {
-            if (payload.event === 'signedOut') clearTrack();
+            if (payload.event === 'signedOut') { clearTrack(); resetFreeStory(); }
         });
         return () => {
             stopProgressTracking();

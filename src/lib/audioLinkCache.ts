@@ -6,7 +6,9 @@ const BATCH = 50;                                      // the backend allows at 
 
 export type FetchedLinks = { expiresAt: string; links: { path: string; url: string }[] };
 // Extra context for a request. Guests (not signed in) must name the stories they want audio for.
-export type LinkContext = { storyIds?: string[] };
+// `startStoryId`: the person pressed play on this story, so the server may start it as their free story (see
+// functions/free-story). `fresh` skips the saved link and asks again, so a free story is never played from an old link.
+export type LinkContext = { storyIds?: string[]; startStoryId?: string; fresh?: boolean };
 
 export function createAudioLinkCache(deps: {
   fetchLinks: (paths: string[], context?: LinkContext) => Promise<FetchedLinks>;
@@ -29,7 +31,7 @@ export function createAudioLinkCache(deps: {
 
   /** Links for many stories at once. Paths that could not be signed are simply missing from the result. */
   async function getMany(paths: string[], context?: LinkContext): Promise<Record<string, string>> {
-    const need = [...new Set(paths)].filter(p => !fresh(p));
+    const need = [...new Set(paths)].filter(p => context?.fresh || !fresh(p));
     const batches: string[][] = [];
     for (let i = 0; i < need.length; i += BATCH) batches.push(need.slice(i, i + BATCH));
     await Promise.all(batches.map(b => {
