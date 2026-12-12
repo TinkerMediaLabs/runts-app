@@ -28,6 +28,7 @@ import HistoryScreen from '@/screens/settings/history';
 import BlockedUsersScreen from '@/screens/settings/blockedUsers';
 import GenreNotificationsScreen from '../screens/settings/genreNotifications';
 import AuthorNotificationsScreen from '../screens/settings/authorNotifications';
+import NarratorNotificationsScreen from '../screens/settings/narratorNotifications';
 import AppSettings from '../screens/settings/appSettings';
 import SearchScreen from '../screens/discover/search';
 import SignUpScreen from '../screens/auth/signUp';
@@ -109,6 +110,7 @@ function RootNavigator() {
         <Stack.Screen name="AccountScreen" component={AccountScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="TagHomeScreen" component={TagHomeScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="AuthorDetails" component={AuthorDetailsScreen} options={{ cardStyleInterpolator: forFade }} />
+        <Stack.Screen name="NarratorDetails" component={AuthorDetailsScreen} initialParams={{ kind: 'narrator' }} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="BrowseByTitle" component={BrowseByTitleScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="AllSubgenres" component={AllSubgenresScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="Worlds" component={WorldsScreen} options={{ cardStyleInterpolator: forFade }} />
@@ -119,6 +121,7 @@ function RootNavigator() {
         <Stack.Screen name="BlockedUsersScreen" component={BlockedUsersScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="GenreNotificationsScreen" component={GenreNotificationsScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="AuthorNotificationsScreen" component={AuthorNotificationsScreen} options={{ cardStyleInterpolator: forFade }} />
+        <Stack.Screen name="NarratorNotificationsScreen" component={NarratorNotificationsScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="AppSettingsScreen" component={AppSettings} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="AuthorFollowing" component={AuthorFollowingScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="SearchScreen" component={SearchScreen} options={{ cardStyleInterpolator: forFade }} />
@@ -136,6 +139,7 @@ function RootNavigator() {
         <Stack.Screen name="StoryScreen" component={StoryScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="TagHomeScreen" component={TagHomeScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="AuthorDetails" component={AuthorDetailsScreen} options={{ cardStyleInterpolator: forFade }} />
+        <Stack.Screen name="NarratorDetails" component={AuthorDetailsScreen} initialParams={{ kind: 'narrator' }} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="BrowseByTitle" component={BrowseByTitleScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="AllSubgenres" component={AllSubgenresScreen} options={{ cardStyleInterpolator: forFade }} />
         <Stack.Screen name="Worlds" component={WorldsScreen} options={{ cardStyleInterpolator: forFade }} />

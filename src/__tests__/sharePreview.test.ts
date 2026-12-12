@@ -89,3 +89,42 @@ describe('pickScheme', () => {
     expect(pickScheme('x', 'runts-dev')).toBe('runts-dev');
   });
 });
+
+describe('author and narrator preview pages', () => {
+  const p = require('../../amplify/functions/share-preview/preview');
+  it('routes /author, /narrator and /pic paths', () => {
+    expect(p.parseRoute('/author/a1')).toEqual({ kind: 'profile', profile: 'author', id: 'a1' });
+    expect(p.parseRoute('/narrator/n-1/')).toEqual({ kind: 'profile', profile: 'narrator', id: 'n-1' });
+    expect(p.parseRoute('/pic/narrator/n1')).toEqual({ kind: 'pic', profile: 'narrator', id: 'n1' });
+    expect(p.parseRoute('/story/s1')).toEqual({ kind: 'story', id: 's1' });
+  });
+  it('rejects bad ids and unknown kinds', () => {
+    expect(p.parseRoute('/author/a b')).toBeNull();
+    expect(p.parseRoute('/author/' + 'x'.repeat(65))).toBeNull();
+    expect(p.parseRoute('/publisher/p1')).toBeNull();
+    expect(p.parseRoute('/pic/story/s1')).toBeNull();
+    expect(p.parseRoute('/author/a1/extra')).toBeNull();
+  });
+  it('signs only pictures under authors/ and narrators/', () => {
+    expect(p.profilePicPath({ name: 'N', profilePicUri: 'narrators/n1/pic.jpg' })).toBe('narrators/n1/pic.jpg');
+    expect(p.profilePicPath({ name: 'A', profilePicUri: 'authors/a1/pic.jpg' })).toBe('authors/a1/pic.jpg');
+    expect(p.profilePicPath({ name: 'A', profilePicUri: 'stories/audio/x.mp3' })).toBeNull();
+    expect(p.profilePicPath({ name: 'A', profilePicUri: 'narrators/../x.jpg' })).toBeNull();
+    expect(p.profilePicPath({ name: '', profilePicUri: 'authors/a1/pic.jpg' })).toBeNull();
+    expect(p.profilePicPath(null)).toBeNull();
+  });
+  it('shows the name, role and bio, and escapes them', () => {
+    const html = p.buildProfilePage({ kind: 'narrator', profile: { name: 'Jane <b>Voice</b>', bio: 'Reads "late" stories' }, pageUrl: 'https://runts.app/narrator/n1', imageUrl: null, appLink: 'runts://narrator/n1' });
+    expect(html).toContain('NARRATOR');
+    expect(html).toContain('Jane &lt;b&gt;Voice&lt;/b&gt;');
+    expect(html).not.toContain('<b>Voice</b>');
+    expect(html).toContain('href="runts://narrator/n1"');
+    expect(html).toContain('og:type" content="profile"');
+  });
+  it('shows only the generic Runts card for a missing profile', () => {
+    const html = p.buildProfilePage({ kind: 'author', profile: null, pageUrl: 'https://runts.app/author/zz', imageUrl: 'https://x/pic', appLink: 'runts://author/zz' });
+    expect(html).toContain('Short stories for your commute');
+    expect(html).not.toContain('https://x/pic');
+    expect(html).not.toContain('AUTHOR');
+  });
+});

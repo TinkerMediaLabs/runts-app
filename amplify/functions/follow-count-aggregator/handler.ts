@@ -2,17 +2,22 @@ import { DynamoDBClient, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { DynamoDBStreamEvent } from 'aws-lambda';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 
-// Maintains User.followedAuthorCount from the UserFollowedAuthor stream so the profile screen
-// reads ONE field instead of paging through every follow. INSERT = +1, REMOVE = -1.
+// Maintains User.followedAuthorCount (stream on UserFollowedAuthor) and User.followedNarratorCount (stream on
+// UserFollowedNarrator) so the profile screen reads ONE field instead of paging through every follow. INSERT = +1, REMOVE = -1.
 // Batch deltas are summed per user. Decrements are floor-guarded (never below 0). Users that do
 // not exist are skipped (no placeholder rows); backfillFollowedAuthorCounts.ts corrects drift.
 const dynamo = new DynamoDBClient({});
 const USER_TABLE = process.env.USER_TABLE_NAME!;
+const NARRATOR_FOLLOW_TABLE = process.env.NARRATOR_FOLLOW_TABLE_NAME ?? '';
+
+// Which User field a record counts toward: the table its stream belongs to (ARN has ":table/<name>/stream/").
+export const countFieldOf = (arn: string | undefined, narratorTable: string): 'followedAuthorCount' | 'followedNarratorCount' =>
+  narratorTable && (arn ?? '').includes(`:table/${narratorTable}/`) ? 'followedNarratorCount' : 'followedAuthorCount';
 
 const isConditionFailure = (e: any) => e?.name === 'ConditionalCheckFailedException';
 
 export const handler = async (event: DynamoDBStreamEvent) => {
-  const deltas = new Map<string, number>();
+  const deltas = new Map<string, number>();   // key: `${field}|${userId}`
   for (const record of event.Records) {
     const type = record.eventName;
     if (type !== 'INSERT' && type !== 'REMOVE') continue;
@@ -20,13 +25,15 @@ export const handler = async (event: DynamoDBStreamEvent) => {
     if (!img) continue;
     const userId = (unmarshall(img as any) as any).userId;
     if (!userId) continue;
-    deltas.set(userId, (deltas.get(userId) ?? 0) + (type === 'INSERT' ? 1 : -1));
+    const k = `${countFieldOf(record.eventSourceARN, NARRATOR_FOLLOW_TABLE)}|${userId}`;
+    deltas.set(k, (deltas.get(k) ?? 0) + (type === 'INSERT' ? 1 : -1));
   }
 
-  for (const [userId, delta] of deltas) {
+  for (const [dk, delta] of deltas) {
     if (delta === 0) continue;
+    const [field, userId] = dk.split('|');
     const key = { id: { S: userId } };
-    const names = { '#c': 'followedAuthorCount' };
+    const names = { '#c': field };
     try {
       await dynamo.send(new UpdateItemCommand({
         TableName: USER_TABLE,

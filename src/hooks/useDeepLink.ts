@@ -6,7 +6,7 @@ import { navigate } from '@/navigation/RootNavigator';
 import { useApp } from '@/context/AppContext';
 import { markOpenedFromOutside } from '@/lib/launchContext';
 import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
-import { parseStoryLink } from '@/lib/shareLink';
+import { parseStoryLink, parseProfileLink } from '@/lib/shareLink';
 
 
 
@@ -27,14 +27,22 @@ export function useDeepLink() {
         if (!url) return;
 
         const storyId = parseStoryLink(url);
-        console.log('[Link] opened ->', storyId ? 'story link' : 'not a story link');
-        if (!storyId) return;
+        const profile = storyId ? null : parseProfileLink(url);
+        console.log('[Link] opened ->', storyId ? 'story link' : profile ? `${profile.kind} link` : 'not a story link');
+        if (!storyId && !profile) return;
         markOpenedFromOutside();
 
         // Not ready to show a story yet: keep the link. Someone who opens a shared link without an account is taken
         // straight in as a guest, so they see the story at once and can sign up from there.
         if (isLoading || (isAuthenticated && isNewUser)) { pendingUrl.current = url; return; }
         if (!isAuthenticated && !isGuest) { pendingUrl.current = url; continueAsGuest(); return; }
+
+        // An author or narrator page has nothing to filter: open it.
+        if (profile) {
+            navigate(profile.kind === 'narrator' ? 'NarratorDetails' : 'AuthorDetails', { id: profile.id });
+            return;
+        }
+        if (!storyId) return;
 
         try {
             const client = generateClient<Schema>();

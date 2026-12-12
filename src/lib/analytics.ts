@@ -141,6 +141,14 @@ function authorFollowed(authorId: string, authorName?: string): void {
     track('author_followed', { authorId, authorName });
 }
 
+function narratorFollowed(narratorId: string, narratorName?: string): void {
+    track('narrator_followed', { narratorId, narratorName });
+}
+
+function narratorUnfollowed(narratorId: string, narratorName?: string): void {
+    track('narrator_unfollowed', { narratorId, narratorName });
+}
+
 function authorUnfollowed(authorId: string, authorName?: string): void {
     track('author_unfollowed', { authorId, authorName });
 }
@@ -225,6 +233,8 @@ export const Analytics = {
     storyShared,
     authorFollowed,
     authorUnfollowed,
+    narratorFollowed,
+    narratorUnfollowed,
     tagFollowed,
     tagUnfollowed,
     searchPerformed,

@@ -54,12 +54,13 @@ import { Analytics } from '@/lib/analytics';
 
 import { useStoryProgress } from '../../hooks/queries/useStoryProgressMap';
 import { useStoryNarratorNames } from '../../hooks/queries/useStoryNarratorNames';
+import NarratorLine from '../../components/story/NarratorLine';
 import { fetchAllPages } from '../../lib/paginate';
 import { findFinished } from '../../lib/userStoryLookups';
 import { useUniverse } from '../../hooks/queries/useUniverse';
 import { useIsGuest } from '../../lib/dataAccess';
 import { askForAccount } from '../../lib/requireAccount';
-import { getDurationDisplay, formatNarratorDisplay, getSpiceDisplay } from '../../lib/storyDisplay';
+import { getDurationDisplay, getSpiceDisplay } from '../../lib/storyDisplay';
 import { STORY_FORMATS, POV_OPTIONS, CONTENT_WARNINGS } from '../../constants/storyMetadata';
 
 
@@ -249,7 +250,6 @@ const StoryScreen = ({ navigation }: any) => {
 
     // The story carries its narrator names (saved by the CMS), so the line shows with the story; the lookup is the fallback.
     const savedNarrators = (story?.narratorNames ?? []).filter((n): n is string => !!n);
-    const narratorDisplay = formatNarratorDisplay(savedNarrators.length ? savedNarrators : storyNarratorNames);
     const durationDisplay = getDurationDisplay(
         story?.duration ?? 0,
         progress?.status ?? 'none',
@@ -651,12 +651,13 @@ const handleDelete = (id: string) => {
                         <Text style={styles.author}>{author?.name ?? ''}</Text>
                     </TouchableOpacity>
 
-                    {narratorDisplay ? (
-                        <View style={[styles.authorRow, { marginTop: 4 }]}>
-                            <Icon name="microphone" size={iconSize.xs} color={colors.textSecondary} />
-                            <Text style={styles.author}>{narratorDisplay}</Text>
-                        </View>
-                    ) : null}
+                    <NarratorLine
+                        storyId={storyID}
+                        savedNames={savedNarrators.length ? savedNarrators : storyNarratorNames}
+                        onOpenNarrator={(id) => navigation.navigate('NarratorDetails', { id })}
+                        textStyle={styles.author}
+                        containerStyle={[styles.authorRow, { marginTop: 4 }]}
+                    />
                 </View>
 
                     {/* Primary + secondary tag, same pill as the story tiles */}

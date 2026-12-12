@@ -5,7 +5,7 @@ import {
   Books, Bug, Buildings, CalendarBlank, Camera, CaretDown, CaretLeft, CaretUp, CaretRight, Check, CheckCircle, Clock, ClockCounterClockwise,
   Compass, Crown, DeviceMobile, DotsSixVertical, DotsThree, DotsThreeVertical, DownloadSimple, Envelope, Eye,
   EyeSlash, FacebookLogo, FileText, Fire, Funnel, Gauge, Gear, GitBranch, Globe, HardDrives, Headphones, Heart, InfinityIcon, Info, InstagramLogo,
-  Key, Lightbulb, Lightning, Link, List, Lock, LockOpen, MagnifyingGlass, Microphone, Moon, Pause, PencilSimple, Play,
+  Key, Lightbulb, Lightning, Link, List, Lock, LockOpen, MagnifyingGlass, Microphone, MicrophoneStage, Moon, Pause, PencilSimple, Play,
   PlayCircle, Prohibit, PushPin, Question, RedditLogo, ShareNetwork, ShieldCheck, SignOut, SkipForward, Sparkle, SpeakerHigh,
   Star, Tag, TiktokLogo, Trash, User, UserGear, UserMinus, UserPlus, Users, Warning, WarningCircle, WifiHigh, X, XCircle, XLogo, YoutubeLogo,
 } from 'phosphor-react-native';
@@ -22,6 +22,7 @@ const ICONS = {
   'book-open': BookOpen,
   'headphones': Headphones,
   'microphone': Microphone,
+  'microphone-stage': MicrophoneStage,   // the old-school stage microphone: marks a story's narrator
   'star': Star,
   'share': ShareNetwork,
   'chevron-down': CaretDown,

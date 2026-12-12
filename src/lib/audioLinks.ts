@@ -15,4 +15,4 @@ async function fetchLinks(paths: string[], context?: LinkContext): Promise<Fetch
 
 export const audioLinks = createAudioLinkCache({ fetchLinks });
 
-export const isCdnPath = (p: string) => p.startsWith('stories/') || p.startsWith('authors/');
+export const isCdnPath = (p: string) => p.startsWith('stories/') || p.startsWith('authors/') || p.startsWith('narrators/');

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { usePinStory } from './queries/usePinnedStories';
 import { useFollowAuthor } from './queries/useAuthorFollowing';
+import { useFollowNarrator } from './queries/useNarratorFollowing';
 import { useFollowTag } from './queries/useTagFollowing';
 import { hasPendingAction, takePendingAction } from '../lib/pendingAction';
 import { navigate } from '@/navigation/RootNavigator';
@@ -15,6 +16,7 @@ export function useReplayAction() {
   const { isAuthenticated, isNewUser, isGuest, isLoading } = useApp();
   const pin = usePinStory();
   const follow = useFollowAuthor();
+  const followNarrator = useFollowNarrator();
   const followTag = useFollowTag();
 
   useEffect(() => {
@@ -30,6 +32,10 @@ export function useReplayAction() {
         case 'follow':
           follow.mutate(action.id);
           navigate('AuthorDetails', { id: action.id });
+          break;
+        case 'followNarrator':
+          followNarrator.mutate(action.id);
+          navigate('NarratorDetails', { id: action.id });
           break;
         case 'followTag':
           followTag.mutate({ tagId: action.id, name: action.name });

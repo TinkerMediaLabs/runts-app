@@ -32,3 +32,26 @@ describe('parseStoryLink', () => {
     expect(parseStoryLink('other://story/abc')).toBeNull();
   });
 });
+
+describe('parseProfileLink (author and narrator pages)', () => {
+  const { parseProfileLink } = require('../lib/shareLink');
+  it('reads the web, app and preview forms', () => {
+    expect(parseProfileLink('https://runts.app/author/abc-1')).toEqual({ kind: 'author', id: 'abc-1' });
+    expect(parseProfileLink('https://www.runts.app/narrator/n_2/')).toEqual({ kind: 'narrator', id: 'n_2' });
+    expect(parseProfileLink('runts://narrator/n1')).toEqual({ kind: 'narrator', id: 'n1' });
+    expect(parseProfileLink('runts-dev://author/a1?x=1')).toEqual({ kind: 'author', id: 'a1' });
+    expect(parseProfileLink('https://abc123.lambda-url.us-east-2.on.aws/narrator/n1?scheme=runts-dev')).toEqual({ kind: 'narrator', id: 'n1' });
+  });
+  it('rejects story links, other paths, extra segments and empty input', () => {
+    expect(parseProfileLink('https://runts.app/story/abc')).toBeNull();
+    expect(parseProfileLink('https://runts.app/author/a/b')).toBeNull();
+    expect(parseProfileLink('https://runts.app/authors/a')).toBeNull();
+    expect(parseProfileLink('https://evil.example/author/a')).toBeNull();
+    expect(parseProfileLink('')).toBeNull();
+    expect(parseProfileLink(null)).toBeNull();
+  });
+  it('is not confused with story links', () => {
+    expect(parseStoryLink('https://runts.app/author/abc')).toBeNull();
+    expect(parseStoryLink('runts://narrator/abc')).toBeNull();
+  });
+});
