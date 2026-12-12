@@ -83,6 +83,24 @@ function storyCompleted(props: StoryEventProps): void {
     track('story_completed', { ...props, source: props.source ?? sources.get(props.storyId) });
 }
 
+// Free story rule: how people move through the one free story and the paywall. Used to tune the interval (CMS 'freeStoryIntervalDays').
+function freeStoryStarted(props: { storyId: string; intervalDays?: number }): void {
+    track('free_story_started', props);
+}
+
+function freeStoryFinished(props: { storyId: string }): void {
+    track('free_story_finished', props);
+}
+
+function freeStoryReleased(props: { storyId: string }): void {
+    track('free_story_released', props);
+}
+
+// `waitDays` is the days left until the next free story (0 when it is open), so the funnel shows how long people were waiting when they saw the offer.
+function paywallViewed(props: { storyTitle?: string; waitDays?: number }): void {
+    track('paywall_viewed', props);
+}
+
 function onboardingCompleted(): void {
     track('onboarding_completed', {});
 }
@@ -193,6 +211,10 @@ export const Analytics = {
     storyOpened,
     storyPlayStarted,
     storyCompleted,
+    freeStoryStarted,
+    freeStoryFinished,
+    freeStoryReleased,
+    paywallViewed,
     onboardingCompleted,
     storyPinned,
     storyUnpinned,

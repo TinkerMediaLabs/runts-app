@@ -20,6 +20,7 @@ import { dataHealth } from './functions/data-health/resource';
 import { deleteAccount } from './functions/delete-account/resource';
 import { claimFreePremium } from './functions/claim-free-premium/resource';
 import { audioLinks } from './functions/audio-links/resource';
+import { freeStory } from './functions/free-story/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
@@ -65,6 +66,7 @@ const backend = defineBackend({
   deleteAccount,
   claimFreePremium,
   audioLinks,
+  freeStory,
   sharePreview,
   commentWrite,
   carProgress,
@@ -407,6 +409,22 @@ claimPremiumFn.addEnvironment('SETTING_TABLE_NAME', appSettingTable.tableName);
 premiumClaimTable.grantReadWriteData(claimPremiumFn);
 appSettingTable.grantReadData(claimPremiumFn);
 
+// ── free story ────────────────────────────────────────────────────────────
+// Every story is Premium except each person's one free story (see functions/free-story). audio-links starts it
+// (when they press play) and the free-story function reports, finishes and releases it. Both read the CMS settings
+// 'freeStoryMode' and 'freeStoryIntervalDays'.
+const freeStoryTable = backend.data.resources.tables['FreeStory'];
+const freeStoryFn = backend.freeStory.resources.lambda as lambda.Function;
+const settingTableForFree = backend.data.resources.tables['AppSetting'];
+freeStoryFn.addEnvironment('FREE_STORY_TABLE_NAME', freeStoryTable.tableName);
+freeStoryFn.addEnvironment('SETTING_TABLE_NAME', settingTableForFree.tableName);
+freeStoryTable.grantReadWriteData(freeStoryFn);
+settingTableForFree.grantReadData(freeStoryFn);
+audioLinksFn.addEnvironment('FREE_STORY_TABLE_NAME', freeStoryTable.tableName);
+audioLinksFn.addEnvironment('SETTING_TABLE_NAME', settingTableForFree.tableName);
+freeStoryTable.grantReadWriteData(audioLinksFn);
+settingTableForFree.grantReadData(audioLinksFn);
+
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
 // stream record) deletes everything the user owned, reading each table through its userId index.
@@ -432,6 +450,8 @@ userCleanupFn.addEnvironment('CLEANUP_TARGETS', Stack.of(userCleanupFn).toJsonSt
 userCleanupFn.addEnvironment('EROTIC_PIN_TABLE_NAME', eroticPinTable.tableName);
 eroticPinTable.grantWriteData(userCleanupFn);
 userCleanupFn.addEnvironment('PREMIUM_CLAIM_TABLE_NAME', premiumClaimTable.tableName);
+userCleanupFn.addEnvironment('FREE_STORY_TABLE_NAME', freeStoryTable.tableName);
+freeStoryTable.grantWriteData(userCleanupFn);
 premiumClaimTable.grantWriteData(userCleanupFn);
 userCleanupFn.addToRolePolicy(new iam.PolicyStatement({
   actions: ['dynamodb:Query', 'dynamodb:BatchWriteItem', 'dynamodb:DeleteItem'],
@@ -512,6 +532,7 @@ const allFunctions: Record<string, lambda.Function> = {
   dataHealth: dataHealthFn,
   deleteAccount: backend.deleteAccount.resources.lambda as lambda.Function,
   claimFreePremium: claimPremiumFn,
+  freeStory: freeStoryFn,
 };
 for (const [name, fn] of Object.entries(allFunctions)) {
   watch(new cloudwatch.Alarm(alarmsStack, `${name}Errors`, {

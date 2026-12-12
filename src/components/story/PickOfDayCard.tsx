@@ -11,6 +11,7 @@ import { getDurationDisplay, getSpiceDisplay } from '../../lib/storyDisplay';
 import { CachedImageBackground } from '../common/CachedImage';
 import LoadingItem from '../common/LoadingItem';
 import PremiumBadge from '../common/PremiumBadge';
+import { useShowPremium } from '@/hooks/useShowPremium';
 import { spacing } from '../../theme/spacing';
 import { pickCardHeight } from '../../lib/pickOfDay';
 import { fitItems } from '../../lib/chipFlow';
@@ -65,6 +66,7 @@ const TagFlow = ({ items }: { items: TagItem[] }) => {
 
 const PickOfDayCard = ({ story }: { story: any }) => {
   const openStory = useOpenStory();
+  const showPremium = useShowPremium(story.id, story.isPremium);
   const { width } = useWindowDimensions();
   const cardW = width - spacing.margin * 2;
   const cardH = pickCardHeight(cardW, layout.tileWidth, layout.tileHeight);   // the tile's shape, scaled to the card's width
@@ -100,7 +102,7 @@ const PickOfDayCard = ({ story }: { story: any }) => {
     >
       {img ? (
         <CachedImageBackground source={{ uri: img }} style={[styles.card, { height: cardH }]} imageStyle={styles.image}>
-          {story.isPremium === true && <PremiumBadge />}
+          {showPremium && <PremiumBadge />}
 
           {story.duration > 0 && (
             <View style={styles.durationPill} pointerEvents="none">

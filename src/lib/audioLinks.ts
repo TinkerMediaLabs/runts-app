@@ -8,7 +8,7 @@ let client: ReturnType<typeof generateClient<Schema>> | null = null;
 
 async function fetchLinks(paths: string[], context?: LinkContext): Promise<FetchedLinks> {
   client = client ?? generateClient<Schema>();
-  const { data, errors } = await client.mutations.getAudioLinks({ paths, storyIds: context?.storyIds });
+  const { data, errors } = await client.mutations.getAudioLinks({ paths, storyIds: context?.storyIds, startStoryId: context?.startStoryId });
   if (errors?.length || !data) throw new Error(errors?.[0]?.message ?? 'Could not get audio links');
   return JSON.parse(data) as FetchedLinks;
 }

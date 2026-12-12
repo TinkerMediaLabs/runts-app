@@ -14,6 +14,7 @@ import { useStoryImage } from '../../hooks/queries/useStoryImage';
 import { getDurationDisplay, getSpiceDisplay, type ProgressStatus } from '../../lib/storyDisplay';
 import { CachedImageBackground } from '../common/CachedImage';
 import PremiumBadge from '../common/PremiumBadge';
+import { useShowPremium } from '@/hooks/useShowPremium';
 import { colors } from '@/theme/colors';
 import { fontSizes, layout } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
@@ -42,6 +43,7 @@ const HorzStoryTile = ({
 }: any) => {
 
     const openStory = useOpenStory();
+    const showPremium = useShowPremium(id, isPremium);
 
     const { data: resolvedImageUri } = useStoryImage(
         imageUri?.startsWith('stories/') ? imageUri : null
@@ -80,7 +82,7 @@ const HorzStoryTile = ({
                     )}
 
                     {/* PREMIUM across the middle of the cover */}
-                    {isPremium === true && <PremiumBadge />}
+                    {showPremium && <PremiumBadge />}
 
                     {/* Duration / progress pill — top right */}
                     {duration > 0 && (

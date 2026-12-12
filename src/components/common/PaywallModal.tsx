@@ -26,6 +26,9 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import Animated from 'react-native-reanimated';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
+import { Analytics } from '@/lib/analytics';
+import { useFreeStory, refreshFreeStory, getFreeStatus } from '@/lib/freeStory';
+import { isSlotOpen, msUntilFree, formatWait } from '@/lib/freeStoryRule';
 
 // The sheet never gets shorter when it has less to show (no story title, one plan, plans still loading).
 const SHEET_MIN_HEIGHT = 480;
@@ -61,6 +64,21 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
     const [offering,         setOffering]         = useState<PurchasesOffering | null>(null);
     const [offeringsLoading, setOfferingsLoading] = useState(true);
     const [purchasing,       setPurchasing]        = useState(false);
+
+    // Free story rule: when their next free story opens. Looked up when the sheet opens, and the wording refreshes every
+    // 30 seconds while it is open (a long wait reads as days, a short one as hours and minutes).
+    const free = useFreeStory();
+    const [, setTick] = useState(0);
+    useEffect(() => {
+        if (!visible) return;
+        refreshFreeStory(true).then(() => {
+            const f = getFreeStatus();
+            Analytics.paywallViewed({ storyTitle, waitDays: f?.enabled ? Math.ceil(msUntilFree(f) / 86_400_000) : undefined });
+        }).catch(() => Analytics.paywallViewed({ storyTitle }));
+        const t = setInterval(() => setTick(n => n + 1), 30_000);
+        return () => clearInterval(t);
+    }, [visible]);
+    const freeWait = free?.enabled && !isSlotOpen(free) ? formatWait(msUntilFree(free)) : null;
 
     useEffect(() => {
         if (!visible) return;
@@ -119,6 +137,9 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
                             <Text style={styles.subtitle}>
                                 "{storyTitle}" requires a premium subscription
                             </Text>
+                        )}
+                        {freeWait && (
+                            <Text style={styles.freeWait}>Your next free story opens in {freeWait}</Text>
                         )}
                     </View>
                 </View>
@@ -264,6 +285,13 @@ const styles = StyleSheet.create({
         fontSize: fontSizes.body,
         color:    colors.textSecondary,
         marginTop: 2,
+    },
+
+    freeWait: {
+        textAlign: 'center',
+        fontSize:  fontSizes.body,
+        color:     colors.accent,
+        marginTop: 6,
     },
 
     // ── Features ──────────────────────────────────────────────────────────────

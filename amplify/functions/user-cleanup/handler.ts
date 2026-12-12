@@ -62,7 +62,7 @@ export const handler = async (event: DynamoDBStreamEvent) => {
 
     // Rows keyed by the user id itself (no userId index) are deleted directly: the account-level erotic PIN and
     // the record that this person claimed the free Premium offer.
-    for (const tableName of [process.env.EROTIC_PIN_TABLE_NAME, process.env.PREMIUM_CLAIM_TABLE_NAME]) {
+    for (const tableName of [process.env.EROTIC_PIN_TABLE_NAME, process.env.PREMIUM_CLAIM_TABLE_NAME, process.env.FREE_STORY_TABLE_NAME]) {
       if (tableName) {
         await dynamo.send(new DeleteItemCommand({ TableName: tableName, Key: { id: { S: userId } } }));
       }

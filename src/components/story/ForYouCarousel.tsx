@@ -34,6 +34,7 @@ import { radius } from '@/theme/tokens';
 import { iconSize, layout } from '@/theme/tokens';
 import { shareStory } from '@/lib/shareStory';
 import PremiumBadge from '@/components/common/PremiumBadge';
+import { useShowPremium } from '@/hooks/useShowPremium';
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -101,7 +102,8 @@ const CarouselItem = ({
     const displayImageUri = resolvedImageUri ?? imageUri;
 
     const { isPremium: userIsPremium } = useApp();
-    const isLocked = (isPremium === true) && !userIsPremium;
+    const showPremium = useShowPremium(id, isPremium);
+    const isLocked = showPremium && !userIsPremium;
 
     const expandProgress = useSharedValue(0);
     const isExpanded     = useSharedValue(false);
@@ -150,7 +152,7 @@ const CarouselItem = ({
                     )}
 
                     {/* PREMIUM across the middle of the cover */}
-                    {isPremium === true && <PremiumBadge />}
+                    {showPremium && <PremiumBadge />}
 
                     {/* Duration / progress pill — top right */}
                     {duration > 0 && (
