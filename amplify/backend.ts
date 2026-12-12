@@ -87,6 +87,7 @@ const storyStatsTable = backend.data.resources.tables['StoryStats'];
 const userTable        = backend.data.resources.tables['User'];
 const storyNarratorTable = backend.data.resources.tables['StoryNarrator'];
 const followTable      = backend.data.resources.tables['UserFollowedAuthor'];
+const narratorFollowTable = backend.data.resources.tables['UserFollowedNarrator'];
 const listenBufferTable = backend.data.resources.tables['StoryListenBuffer'];
 const listenDedupeTable = backend.data.resources.tables['ListenDedupe'];
 const eroticPinTable    = backend.data.resources.tables['EroticPin'];
@@ -162,6 +163,8 @@ sharePreviewFn.addEnvironment('AUDIO_CDN_DOMAIN', audioCdn.distributionDomainNam
 sharePreviewFn.addEnvironment('AUDIO_KEY_PAIR_ID', audioPublicKey.publicKeyId);
 storyTable.grantReadData(sharePreviewFn);
 backend.data.resources.tables['Author'].grantReadData(sharePreviewFn);
+sharePreviewFn.addEnvironment('NARRATOR_TABLE_NAME', backend.data.resources.tables['Narrator'].tableName);
+backend.data.resources.tables['Narrator'].grantReadData(sharePreviewFn);
 const sharePreviewUrl = sharePreviewFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
 backend.addOutput({ custom: { sharePreviewUrl: sharePreviewUrl.url } });
 
@@ -347,6 +350,16 @@ followCountAggregatorFn.addEventSource(new DynamoEventSource(followTable, {
   bisectBatchOnError: true,
   onFailure,
 }));
+// Narrator follows count into User.followedNarratorCount through the same Lambda.
+followCountAggregatorFn.addEnvironment('NARRATOR_FOLLOW_TABLE_NAME', narratorFollowTable.tableName);
+narratorFollowTable.grantStreamRead(followCountAggregatorFn);
+followCountAggregatorFn.addEventSource(new DynamoEventSource(narratorFollowTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 10,
+  retryAttempts: 2,
+  bisectBatchOnError: true,
+  onFailure,
+}));
 
 // ── tag-index-sync ────────────────────────────────────────────────────────
 const tagIndexSyncFn = backend.tagIndexSync.resources.lambda as lambda.Function;
@@ -360,6 +373,7 @@ storyTable.grantReadWriteData(tagIndexSyncFn);
 storyTagTable.grantReadWriteData(tagIndexSyncFn);
 storyTable.grantStreamRead(tagIndexSyncFn);
 storyTagTable.grantStreamRead(tagIndexSyncFn);
+storyNarratorTable.grantStreamRead(tagIndexSyncFn);
 tagIndexSyncFn.addEventSource(new DynamoEventSource(storyTable, {
   startingPosition: StartingPosition.LATEST,
   batchSize: 10,
@@ -368,6 +382,13 @@ tagIndexSyncFn.addEventSource(new DynamoEventSource(storyTable, {
   onFailure,
 }));
 tagIndexSyncFn.addEventSource(new DynamoEventSource(storyTagTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 10,
+  retryAttempts: 2,
+  bisectBatchOnError: true,
+  onFailure,
+}));
+tagIndexSyncFn.addEventSource(new DynamoEventSource(storyNarratorTable, {
   startingPosition: StartingPosition.LATEST,
   batchSize: 10,
   retryAttempts: 2,
@@ -437,6 +458,7 @@ const cleanupTargets: { model: string; index: string }[] = [
   { model: 'UserReaction',        index: 'byUserAndStory' },
   { model: 'UserFavoritedStory',  index: 'byUserAndStory' },
   { model: 'UserFollowedAuthor',  index: 'byUserAndAuthor' },
+  { model: 'UserFollowedNarrator', index: 'byUserAndNarrator' },
   { model: 'UserFollowedTag',     index: 'byUserAndTag' },
   { model: 'UserBookmark',        index: 'byUserAndCreatedAt' },
   { model: 'UserDevice',          index: 'byUserId' },

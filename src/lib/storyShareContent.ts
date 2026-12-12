@@ -12,6 +12,19 @@ export function storyLink(id: string, preview: SharePreview = null): string {
   return `${base}story/${id}${preview.scheme ? `?scheme=${encodeURIComponent(preview.scheme)}` : ''}`;
 }
 
+// Author and narrator pages share the same way: runts.app/author/<id> and runts.app/narrator/<id> (or the environment's own preview address).
+export function profileLink(kind: 'author' | 'narrator', id: string, preview: SharePreview = null): string {
+  if (!preview?.url) return `https://runts.app/${kind}/${id}`;
+  const base = preview.url.endsWith('/') ? preview.url : `${preview.url}/`;
+  return `${base}${kind}/${id}${preview.scheme ? `?scheme=${encodeURIComponent(preview.scheme)}` : ''}`;
+}
+
+export function profileShareContent(kind: 'author' | 'narrator', id: string, name: string | null | undefined, os: string, preview: SharePreview = null) {
+  const url = profileLink(kind, id, preview);
+  const subject = name || 'Runts';
+  return os === 'android' ? { message: url, title: subject } : { url, title: subject };
+}
+
 export function storyShareContent(id: string, title: string | null | undefined, os: string, preview: SharePreview = null) {
   const url = storyLink(id, preview);
   const subject = title || 'Runts';   // email subject; chat apps ignore it

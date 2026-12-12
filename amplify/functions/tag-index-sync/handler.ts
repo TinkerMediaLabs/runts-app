@@ -3,6 +3,7 @@ import { DynamoDBStreamEvent, DynamoDBRecord } from 'aws-lambda';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { bandOf, liveTagBandOf } from './bands';
 import { liveYearOf } from './years';
+import { narratorLinkKeysOf, narratorLinkInSync } from './narrators';
 
 // Keeps the "live stories of a tag" indexes in step, whoever writes the data (CMS, publish Lambda,
 // restore scripts):
@@ -13,12 +14,14 @@ import { liveYearOf } from './years';
 //   PremiumAudio rows  = one row (id = the audio file path) per premium story, so audio-links can keep premium audio
 //                        from free listeners with a direct lookup by path.
 //   StoryTag.liveTagId = tagId while the story is live, otherwise removed.
+//   StoryNarrator.liveNarratorId = narratorId while the story is live, otherwise removed; StoryNarrator.publishedAt = the
+//                        story's publishedAt (sort key): the "live stories of a narrator, newest first" index (see narrators.ts).
 //   StoryTag.publishedAt = the story's publishedAt (sort key).
 //   StoryTag.durationBand = the story's duration in 15-minute steps; StoryTag.liveTagBand = "<tagId>#<band>" while the
 //                        story is live (sparse). Together they index "live stories of a tag in a length band, newest first".
 // Also: when a Story is DELETED, its StoryTag and StoryNarrator link rows are deleted too (the CMS delete only
 // removes the Story row). Deleting StoryTag rows lets tag-count-aggregator decrement the tag counts.
-// Sources: Story stream (INSERT/MODIFY) and StoryTag stream (INSERT only). Every write is skipped when the
+// Sources: Story stream (INSERT/MODIFY), StoryTag stream (INSERT only) and StoryNarrator stream (INSERT only). Every write is skipped when the
 // value is already right, so the MODIFY events our own writes cause end the chain immediately.
 const dynamo = new DynamoDBClient({});
 const STORY_TABLE = process.env.STORY_TABLE_NAME!;
@@ -64,6 +67,14 @@ async function syncStoryTagRow(link: any, story: any) {
       link.durationBand === wantBand && link.liveTagBand === wantLiveBand) return;
   await setOrRemove(STORYTAG_TABLE, { id: { S: link.id } }, {
     liveTagId: wantLive, publishedAt: wantPub, durationBand: wantBand, liveTagBand: wantLiveBand,
+  });
+}
+
+async function syncStoryNarratorRow(link: any, story: any) {
+  const want = narratorLinkKeysOf(link, story);
+  if (narratorLinkInSync(link, want)) return;
+  await setOrRemove(STORYNARRATOR_TABLE, { id: { S: link.id } }, {
+    liveNarratorId: want.liveNarratorId, publishedAt: want.publishedAt,
   });
 }
 
@@ -140,6 +151,17 @@ async function handleStory(record: DynamoDBRecord) {
     for (const it of res.Items ?? []) await syncStoryTagRow(unmarshall(it), story);
     lastKey = res.LastEvaluatedKey;
   } while (lastKey);
+  // Same for this story's narrator links (live / publishedAt are all they carry).
+  lastKey = undefined;
+  do {
+    const res: any = await dynamo.send(new QueryCommand({
+      TableName: STORYNARRATOR_TABLE, IndexName: 'byStoryId',
+      KeyConditionExpression: 'storyId = :s', ExpressionAttributeValues: { ':s': { S: story.id } },
+      ExclusiveStartKey: lastKey,
+    }));
+    for (const it of res.Items ?? []) await syncStoryNarratorRow(unmarshall(it), story);
+    lastKey = res.LastEvaluatedKey;
+  } while (lastKey);
 }
 
 async function handleStoryTagInsert(record: DynamoDBRecord) {
@@ -151,11 +173,21 @@ async function handleStoryTagInsert(record: DynamoDBRecord) {
   await syncStoryTagRow(link, unmarshall(Item));
 }
 
+async function handleStoryNarratorInsert(record: DynamoDBRecord) {
+  if (record.eventName !== 'INSERT' || !record.dynamodb?.NewImage) return;
+  const link: any = unmarshall(record.dynamodb.NewImage as any);
+  if (!link.storyId) return;
+  const { Item } = await dynamo.send(new GetItemCommand({ TableName: STORY_TABLE, Key: { id: { S: link.storyId } } }));
+  if (!Item) { console.warn('tag-index-sync: story not found for narrator link', link.id, link.storyId); return; }
+  await syncStoryNarratorRow(link, unmarshall(Item));
+}
+
 export const handler = async (event: DynamoDBStreamEvent) => {
   for (const record of event.Records) {
     const arn = record.eventSourceARN ?? '';
     // ARN looks like arn:aws:dynamodb:<region>:<account>:table/<name>/stream/<time> (a colon, not a slash, before "table").
     if (arn.includes(`:table/${STORYTAG_TABLE}/`)) await handleStoryTagInsert(record);
+    else if (arn.includes(`:table/${STORYNARRATOR_TABLE}/`)) await handleStoryNarratorInsert(record);
     else await handleStory(record);
   }
 };

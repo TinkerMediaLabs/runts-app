@@ -17,12 +17,14 @@ export type RootStackParamList = {
     AllSubgenres: undefined;
     Worlds: undefined;
     AuthorDetails: undefined;
+    NarratorDetails: { kind?: string; id?: string } | undefined;
     InProgressScreen: undefined;
     HistoryScreen: undefined;
     EditGenresScreen: undefined;
     BlockedUsersScreen: undefined;
     GenreNotificationsScreen: undefined;
     AuthorNotificationsScreen: undefined;
+    NarratorNotificationsScreen: undefined;
     AuthorFollowing: undefined;
     AppSettingsScreen: undefined;
     SearchScreen: undefined;

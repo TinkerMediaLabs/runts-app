@@ -1,7 +1,7 @@
 import { getSignedUrl } from '@aws-sdk/cloudfront-signer';
 import { DynamoDBClient, GetItemCommand } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
-import { parseRoute, isShowable, coverPath, buildPage, pickScheme, DEFAULT_ICON, type PreviewStory } from './preview';
+import { parseRoute, isShowable, coverPath, buildPage, buildProfilePage, profilePicPath, isProfileShowable, pickScheme, DEFAULT_ICON, type PreviewStory, type PreviewProfile, type ProfileKind } from './preview';
 
 const dynamo = new DynamoDBClient({});
 const SITE = process.env.SITE_ORIGIN || 'https://tinkermedia.net';
@@ -27,6 +27,35 @@ async function getAuthorName(authorId: unknown): Promise<string> {
   } catch { return ''; }
 }
 
+const PROFILE_TABLE_ENV: Record<ProfileKind, string> = { author: 'AUTHOR_TABLE_NAME', narrator: 'NARRATOR_TABLE_NAME' };
+
+// An author or narrator by id: name, bio and picture path only (nothing else about them leaves the table).
+async function getProfile(kind: ProfileKind, id: string): Promise<PreviewProfile | null> {
+  const table = process.env[PROFILE_TABLE_ENV[kind]];
+  if (!table) return null;
+  try {
+    const res = await dynamo.send(new GetItemCommand({
+      TableName: table, Key: { id: { S: id } },
+      ProjectionExpression: 'id, #n, bio, profilePicUri', ExpressionAttributeNames: { '#n': 'name' },
+    }));
+    return res.Item ? (unmarshall(res.Item) as PreviewProfile) : null;
+  } catch { return null; }
+}
+
+// A 302 to a short-lived signed link for a file on the audio CDN, or to the Runts icon when there is no usable path.
+function signedRedirect(path: string | null) {
+  const domain = process.env.AUDIO_CDN_DOMAIN, keyPairId = process.env.AUDIO_KEY_PAIR_ID, keyB64 = process.env.CLOUDFRONT_PRIVATE_KEY_B64;
+  let location = DEFAULT_ICON;
+  if (path && domain && keyPairId && keyB64) {
+    const url = `https://${domain}/${path.split('/').map(encodeURIComponent).join('/')}`;
+    location = getSignedUrl({
+      url, keyPairId, privateKey: Buffer.from(keyB64, 'base64').toString('utf8'),
+      dateLessThan: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+  }
+  return { statusCode: 302, headers: { Location: location, 'Cache-Control': 'public, max-age=60' }, body: '' };
+}
+
 const html = (body: string, maxAge: number) => ({
   statusCode: 200,
   headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': `public, max-age=${maxAge}` },
@@ -43,22 +72,24 @@ export const handler = async (event: any) => {
 
   if (!route) return html(buildPage({ story: null, pageUrl: SITE, imageUrl: null, appLink: `${scheme}://` }), 300);
 
+  // /author/<id> and /narrator/<id>: the profile page; /pic/<kind>/<id>: the picture.
+  if (route.kind === 'profile') {
+    const profile = await getProfile(route.profile, route.id);
+    const show = isProfileShowable(profile);
+    return html(buildProfilePage({
+      kind: route.profile,
+      profile: show ? profile : null,
+      pageUrl: `https://runts.app/${route.profile}/${route.id}`,
+      imageUrl: profilePicPath(profile) ? `${selfOrigin}/pic/${route.profile}/${route.id}` : null,
+      appLink: `${scheme}://${route.profile}/${route.id}`,
+    }), show ? 300 : 60);
+  }
+  if (route.kind === 'pic') return signedRedirect(profilePicPath(await getProfile(route.profile, route.id)));
+
   let story: PreviewStory | null = null;
   try { story = await getStory(route.id); } catch { story = null; }
 
-  if (route.kind === 'image') {
-    const path = coverPath(story);
-    const domain = process.env.AUDIO_CDN_DOMAIN, keyPairId = process.env.AUDIO_KEY_PAIR_ID, keyB64 = process.env.CLOUDFRONT_PRIVATE_KEY_B64;
-    let location = DEFAULT_ICON;
-    if (path && domain && keyPairId && keyB64) {
-      const url = `https://${domain}/${path.split('/').map(encodeURIComponent).join('/')}`;
-      location = getSignedUrl({
-        url, keyPairId, privateKey: Buffer.from(keyB64, 'base64').toString('utf8'),
-        dateLessThan: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-      });
-    }
-    return { statusCode: 302, headers: { Location: location, 'Cache-Control': 'public, max-age=60' }, body: '' };
-  }
+  if (route.kind === 'image') return signedRedirect(coverPath(story));
 
   const show = isShowable(story);
   const authorName = show ? await getAuthorName(story!.authorId) : '';

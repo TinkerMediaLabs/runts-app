@@ -30,3 +30,19 @@ describe('development and staging links', () => {
     expect(storyLink('x1', { url: '', scheme: 'runts-dev' })).toBe('https://runts.app/story/x1');
   });
 });
+
+describe('profile share links', () => {
+  const { profileLink, profileShareContent } = require('../lib/storyShareContent');
+  it('build runts.app/author and runts.app/narrator links', () => {
+    expect(profileLink('author', 'a1')).toBe('https://runts.app/author/a1');
+    expect(profileLink('narrator', 'n1')).toBe('https://runts.app/narrator/n1');
+  });
+  it('share just the link, as the story share does', () => {
+    expect(profileShareContent('narrator', 'n1', 'Jane Voice', 'ios')).toEqual({ url: 'https://runts.app/narrator/n1', title: 'Jane Voice' });
+    expect(profileShareContent('author', 'a1', null, 'android')).toEqual({ message: 'https://runts.app/author/a1', title: 'Runts' });
+  });
+  it('use the environment preview address in development and staging', () => {
+    const preview = { url: 'https://abc.lambda-url.us-east-2.on.aws', scheme: 'runts-staging' };
+    expect(profileLink('narrator', 'n1', preview)).toBe('https://abc.lambda-url.us-east-2.on.aws/narrator/n1?scheme=runts-staging');
+  });
+});

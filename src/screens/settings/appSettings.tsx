@@ -627,6 +627,13 @@ const AppSettings = ({ navigation }: any) => {
                         />
                         <RowDivider />
                         <ActionRow
+                            icon="microphone"
+                            label="Narrator notifications"
+                            description="Choose which followed narrators send you a note about new stories"
+                            onPress={() => navigation.navigate('NarratorNotificationsScreen')}
+                        />
+                        <RowDivider />
+                        <ActionRow
                             icon="tags"
                             label="Genre notifications"
                             description="Choose which followed genres send you a note about new stories"

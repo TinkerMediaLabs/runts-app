@@ -22,6 +22,12 @@ import StoryTile   from '../../components/story/StoryTile';
 import AuthorLinks from '../../components/author/AuthorLinks';
 
 import { useAuthor } from '../../hooks/queries/useAuthors';
+import { useNarrator } from '../../hooks/queries/useNarrators';
+import { useNarratorImage } from '../../hooks/queries/useNarratorImage';
+import { useAuthorNames } from '../../hooks/queries/useAuthorNames';
+import { useStoriesByNarratorPaginated } from '../../hooks/queries/useNarratorStories';
+import { useIsFollowingNarrator, useFollowNarrator, useUnfollowNarrator } from '../../hooks/queries/useNarratorFollowing';
+import { shareProfile } from '@/lib/shareStory';
 import { useStoriesByAuthorPaginated } from '../../hooks/queries/useStories';
 import { useTagNames } from '../../hooks/queries/useTagNames';
 import { useStoryImage } from '../../hooks/queries/useStoryImage';
@@ -104,54 +110,78 @@ const CreatorProfile = () => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
     const route = useRoute();
-    const { id }: any = route.params;
+    // One screen for both: the narrator route passes kind: 'narrator'. Every query below is switched on only for its own
+    // kind (an empty id leaves a query idle), so an author page behaves exactly as before.
+    const { id, kind: kindParam }: any = route.params;
+    const isNarrator = kindParam === 'narrator';
+    const kind: 'author' | 'narrator' = isNarrator ? 'narrator' : 'author';
+    const authorKey = isNarrator ? '' : id;
+    const narratorKey = isNarrator ? id : '';
 
     const { eroticEnabled } = useApp();
 
-    const { data: followData, isLoading: followLoading } = useIsFollowing(id);
+    const { data: authorFollowData } = useIsFollowing(authorKey);
+    const { data: narratorFollowData } = useIsFollowingNarrator(narratorKey);
+    const followData = isNarrator ? narratorFollowData : authorFollowData;
     const isFollowing = followData?.isFollowing ?? false;
     const followRecordId = followData?.recordId ?? null;
 
-    const { mutate: followAuthor,   isPending: following   } = useFollowAuthor();
-    const { mutate: unfollowAuthor, isPending: unfollowing } = useUnfollowAuthor();
+    const { mutate: followAuthor }     = useFollowAuthor();
+    const { mutate: unfollowAuthor }   = useUnfollowAuthor();
+    const { mutate: followNarrator }   = useFollowNarrator();
+    const { mutate: unfollowNarrator } = useUnfollowNarrator();
 
     const guest = useIsGuest();
     const handleToggleFollow = () => {
-    if (guest) { askForAccount('follow authors', { kind: 'follow', id }); return; }
+    if (guest) {
+        askForAccount(isNarrator ? 'follow narrators' : 'follow authors', isNarrator ? { kind: 'followNarrator', id } : { kind: 'follow', id });
+        return;
+    }
     if (isFollowing && followRecordId) {
-        unfollowAuthor({ recordId: followRecordId, authorId: id });
+        if (isNarrator) unfollowNarrator({ recordId: followRecordId, narratorId: id });
+        else unfollowAuthor({ recordId: followRecordId, authorId: id });
     } else {
-        followAuthor(id);
+        if (isNarrator) followNarrator(id);
+        else followAuthor(id);
     }
     };
 
     // ── Real data ─────────────────────────────────────────────────────────────
-    const { data: author, isLoading: authorLoading } = useAuthor(id);
-    const { data: authorImageUrl } = useAuthorImage(author?.profilePicUri);
+    const { data: authorRow, isLoading: authorLoading } = useAuthor(authorKey);
+    const { data: narratorRow, isLoading: narratorLoading } = useNarrator(narratorKey);
+    const author: any = isNarrator ? narratorRow : authorRow;   // whoever this page is about (name, bio, picture, links)
+    const { data: authorPicUrl } = useAuthorImage(isNarrator ? null : author?.profilePicUri);
+    const { data: narratorPicUrl } = useNarratorImage(isNarrator ? author?.profilePicUri : null);
+    const authorImageUrl = isNarrator ? narratorPicUrl : authorPicUrl;
+    const authorStoriesQ = useStoriesByAuthorPaginated(authorKey, 30);
+    const narratorStoriesQ = useStoriesByNarratorPaginated(narratorKey, 30);
     const {
         data: storyPages,
         isLoading: storiesLoading,
         fetchNextPage,
         hasNextPage,
         isFetchingNextPage,
-    } = useStoriesByAuthorPaginated(id, 30);
+    } = (isNarrator ? narratorStoriesQ : authorStoriesQ) as typeof authorStoriesQ;
     const allStories = useMemo(() => storyPages?.pages.flatMap(p => p.items) ?? [], [storyPages]);
 
-    // Filter stories by this author
+    // This person's live stories (a narrator's list is already their own stories)
     const authorStories = useMemo(() => {
         if (!allStories) return [];
-        return allStories.filter(s =>
-            s.authorId === id &&
+        return allStories.filter((s: any) =>
+            (isNarrator || s.authorId === id) &&
             s.live === 'true' &&
             (eroticEnabled || s.isErotic !== 'true')
         );
-    }, [allStories, id, eroticEnabled]);
+    }, [allStories, id, isNarrator, eroticEnabled]);
+
+    // A narrator's stories have different authors: name each one on its tile.
+    const { data: authorNameMap = {} } = useAuthorNames(isNarrator ? authorStories.map((s: any) => s.authorId) : []);
 
     const { data: tagMap = {} } = useTagNames(
         authorStories.flatMap((s: any) => [s.primaryTagId, s.secondaryTagId])
     );
 
-    const isLoading = authorLoading || storiesLoading;
+    const isLoading = authorLoading || narratorLoading || storiesLoading;
 
     // ── Scroll animation ──────────────────────────────────────────────────────
     const scrollY = useSharedValue(0);
@@ -194,7 +224,7 @@ const CreatorProfile = () => {
 
     // ── Render ────────────────────────────────────────────────────────────────
     const renderItem = ({ item }: any) => (
-        <AuthorStoryTile item={item} tagMap={tagMap} authorName={author?.name ?? ''} />
+        <AuthorStoryTile item={item} tagMap={tagMap} authorName={isNarrator ? (authorNameMap[item.authorId] ?? '') : (author?.name ?? '')} />
     );
 
     return (
@@ -215,12 +245,22 @@ const CreatorProfile = () => {
                 </Animated.Text>
 
                <TouchableOpacity
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    onPress={() => shareProfile(kind, id, author?.name)}
+                    style={styles.shareBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share ${author?.name ?? kind}`}
+                >
+                    <Icon name="share" size={iconSize.md} color={colors.textPrimary} />
+                </TouchableOpacity>
+
+               <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={handleToggleFollow}
                     // disabled={following || unfollowing || followLoading}
                     style={[styles.followBtn, isFollowing && styles.followBtnActive]}
                     accessibilityRole="button"
-                    accessibilityLabel={isFollowing ? `Following ${author?.name ?? 'author'}` : `Follow ${author?.name ?? 'author'}`}
+                    accessibilityLabel={isFollowing ? `Following ${author?.name ?? kind}` : `Follow ${author?.name ?? kind}`}
                     accessibilityHint={isFollowing ? 'Double tap to unfollow' : undefined}
                     accessibilityState={{ selected: !!isFollowing }}
                     >
@@ -245,7 +285,7 @@ const CreatorProfile = () => {
                     <EmptyState
                         icon={<Icon name="book-open" size={40} color={colors.textSecondary} />}
                         title="No stories yet"
-                        body="Check back soon for new stories from this author."
+                        body={isNarrator ? 'Check back soon for new stories from this narrator.' : 'Check back soon for new stories from this author.'}
                     />
                 }
 
@@ -268,6 +308,11 @@ const CreatorProfile = () => {
                                 <View style={styles.avatarRing} />
                             </View>
                         ) : null}
+
+                        {/* Role chip: AUTHOR or NARRATOR */}
+                        <View style={styles.roleChip} accessibilityLabel={isNarrator ? 'Narrator' : 'Author'}>
+                            <Text style={styles.roleChipText}>{isNarrator ? 'NARRATOR' : 'AUTHOR'}</Text>
+                        </View>
 
                         {/* Name */}
                         <Text style={styles.name}>{author?.name ?? ''}</Text>
@@ -296,7 +341,7 @@ const CreatorProfile = () => {
 
                         {/* Website and social links: round line-icon buttons (each only when set) */}
                         <AuthorLinks
-                            who="Author"
+                            who={isNarrator ? 'Narrator' : 'Author'}
                             website={author?.website} email={author?.email} facebook={author?.facebook}
                             instagram={author?.instagram} twitter={author?.twitter} youTube={author?.youtube}
                             tikTok={author?.tiktok} reddit={author?.reddit} deviantArt={author?.deviantArt}
@@ -360,6 +405,24 @@ const styles = StyleSheet.create({
         fontSize: fontSizes.subtitle,
         fontWeight: '700',
         color: colors.textPrimary,
+    },
+    shareBtn: {
+        padding: 4,
+        marginRight: 12,
+    },
+    roleChip: {
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.xl,
+        paddingHorizontal: 10,
+        paddingVertical: 3,
+        marginBottom: 10,
+    },
+    roleChipText: {
+        color: colors.textSecondary,
+        fontSize: fontSizes.small,
+        fontWeight: '700',
+        letterSpacing: 1.2,
     },
     followBtn: {
         borderWidth: 1,

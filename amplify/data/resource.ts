@@ -38,9 +38,11 @@ const schema = a.schema({
       comments: a.hasMany('Comment', 'userId'),
       favoritedStories: a.hasMany('UserFavoritedStory', 'userId'),
       followedAuthors: a.hasMany('UserFollowedAuthor', 'userId'),
+      followedNarrators: a.hasMany('UserFollowedNarrator', 'userId'),
       totalListenSeconds: a.integer(),
       totalStoriesFinished: a.integer(), 
       followedAuthorCount: a.integer(),   // maintained by follow-count-aggregator (stream on UserFollowedAuthor)
+      followedNarratorCount: a.integer(), // same Lambda, stream on UserFollowedNarrator
       bookmarks: a.hasMany('UserBookmark', 'userId'),
     })
     .authorization(allow => [allow.owner()]),
@@ -258,6 +260,27 @@ Comment: a
       index('userId').sortKeys(['authorId']).name('byUserAndAuthor'),
       index('userId').sortKeys(['followedAt']).name('byUserAndFollowedAt'),  // ← add
       index('authorId').name('byAuthorId'),   // followers of an author (notify-new-story)
+    ])
+    .authorization(allow => [allow.owner()]),
+
+  // ── UserFollowedNarrator ──────────────────────────────────────────────────
+  // A listener following a narrator. Same shape as UserFollowedAuthor. This is a NEW table, so adding it (indexes
+  // included) never recreates anything; the three indexes are decided up front so none is added later:
+  //   byUserAndNarrator    is this narrator followed by this person (and account deletion)
+  //   byUserAndFollowedAt  the Following > Narrators list, newest first
+  //   byNarratorId         followers of a narrator, for the new-story notification
+  UserFollowedNarrator: a
+    .model({
+      userId: a.string().required(),
+      narratorId: a.string().required(),
+      followedAt: a.datetime(),
+      notify: a.boolean(),       // new-story push for this narrator; missing counts as ON. Plain field (no index).
+      user: a.belongsTo('User', 'userId'),
+    })
+    .secondaryIndexes(index => [
+      index('userId').sortKeys(['narratorId']).name('byUserAndNarrator'),
+      index('userId').sortKeys(['followedAt']).name('byUserAndFollowedAt'),
+      index('narratorId').name('byNarratorId'),
     ])
     .authorization(allow => [allow.owner()]),
 
@@ -626,6 +649,7 @@ Comment: a
     // Per-kind push preferences for this device. Plain fields (no index), so they never recreate the table.
     muteAuthors: a.boolean(),          // UNUSED since Nov 18 (author pushes are switched per author on UserFollowedAuthor.notify); kept only so older builds still validate
     lastAuthorPushStoryId: a.string(), // the last story this device was sent an author push for; written by notify-new-story so a repeated delivery of the same story is skipped
+    lastNarratorPushStoryId: a.string(), // same, for the narrator push; written by notify-new-story
     lastGenrePushAt: a.datetime(),     // when this person last got a genre push; written by notify-new-story to cap them at one a day
   })
   .secondaryIndexes(index => [
@@ -640,12 +664,16 @@ Comment: a
     .model({
       storyId: a.string().required(),
       narratorId: a.string().required(),
+      liveNarratorId: a.string(),   // = narratorId while the story is live, otherwise absent (sparse). Maintained by tag-index-sync.
+      publishedAt: a.datetime(),    // copy of Story.publishedAt (sort key for the live-narrator index)
       story: a.belongsTo('Story', 'storyId'),
       narrator: a.belongsTo('Narrator', 'narratorId'),
     })
     .secondaryIndexes(index => [
       index('storyId').name('byStoryId'),
       index('narratorId').name('byNarratorId'),
+      // "Live stories of a narrator, newest first" (the narrator page), the same way Story has byAuthorAndPublishedAt.
+      index('liveNarratorId').sortKeys(['publishedAt']).name('byLiveNarratorAndPublishedAt'),
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),

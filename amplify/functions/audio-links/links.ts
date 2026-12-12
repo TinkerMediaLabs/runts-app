@@ -3,7 +3,7 @@
 export const MAX_PATHS = 50;
 export const LINK_DAYS = 7;
 // Story files and author photos only. profile-pictures/ stays private (owner-only in the bucket rules).
-const PATH_PATTERN = /^(stories|authors)\/[A-Za-z0-9._\/-]+$/;
+const PATH_PATTERN = /^(stories|authors|narrators)\/[A-Za-z0-9._\/-]+$/;
 
 export type AudioLink = { path: string; url: string };
 
@@ -35,7 +35,7 @@ export function buildLinks(opts: {
 }
 
 // ── Guests (not signed in) ─────────────────────────────────────────────────
-// Author photos are open to guests. Covers and genre tiles (everything under stories/covers/) are open unless they
+// Author and narrator photos are open to guests. Covers and genre tiles (everything under stories/covers/) are open unless they
 // belong to an erotic story or an erotic tag (a deny-list, so no story id is needed for a cover). Audio is
 // stricter: the guest names the story, the function reads it, and only the audio of a live, non-erotic,
 // non-premium story is signed (the 30-second preview). Anything else is refused.
@@ -84,7 +84,7 @@ export function needsEroticList(paths: string[]): boolean {
 
 export function assertGuestPaths(paths: string[], allowed: Set<string>, erotic: Set<string> = new Set()) {
   for (const p of paths) {
-    if (p.startsWith('authors/')) continue;
+    if (p.startsWith('authors/') || p.startsWith('narrators/')) continue;
     if (p.startsWith(COVER_PREFIX) && !erotic.has(p)) continue;
     if (allowed.has(p) && !erotic.has(p)) continue;
     throw new Error('Sign in to see this');

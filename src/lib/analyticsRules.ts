@@ -10,6 +10,7 @@ const ROUTE_SOURCES: Record<string, string> = {
   SearchScreen: 'search',
   TagHomeScreen: 'tag',
   AuthorDetails: 'author',
+  NarratorDetails: 'narrator',
   AuthorFollowing: 'following',
   BrowseByTitle: 'browse_title',
   AllSubgenres: 'discover',

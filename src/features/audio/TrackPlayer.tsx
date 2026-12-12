@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TouchableWithoutFeedback } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import { useStoryNarratorNames } from '@/hooks/queries/useStoryNarratorNames';
-import { formatNarratorDisplay, fmtDuration } from '@/lib/storyDisplay';
+import { fmtDuration } from '@/lib/storyDisplay';
+import NarratorLine from '@/components/story/NarratorLine';
 
 import Animated, {
   useAnimatedStyle,
@@ -155,7 +156,6 @@ export default function TrackPlayerWidget({ expanded }: any) {
   const { data: worldTag } = useStoryWorldTag(currentStory?.id);
 
   const { data: narratorNames = [] } = useStoryNarratorNames(currentStory?.id);
-  const narratorDisplay = formatNarratorDisplay(narratorNames);
 
   const { data: resolvedNextImageUri } = useStoryImage(
     nextTrackInfo?.artwork?.startsWith('stories/') ? nextTrackInfo.artwork : null  );
@@ -493,9 +493,14 @@ export default function TrackPlayerWidget({ expanded }: any) {
                       }}>
                         <Text style={styles.artist}>{track.artist}</Text>
                       </TouchableWithoutFeedback>
-                      {narratorDisplay ? (
-                        <Text style={styles.narrator}>Narrated by {narratorDisplay}</Text>
-                      ) : null}
+                      <NarratorLine
+                        storyId={currentStory?.id}
+                        savedNames={narratorNames}
+                        onOpenNarrator={(id) => { navigate('NarratorDetails', { id }); collapsePlayer(); }}
+                        textStyle={styles.narrator}
+                        containerStyle={{ marginTop: 2 }}
+                        iconColor={colors.gray88}
+                      />
                       </View>
 
                     <View style={styles.actioncontainer}>

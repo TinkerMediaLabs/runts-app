@@ -89,6 +89,10 @@ export default ({ config }) => ({
         data: [
           { scheme: 'https', host: 'runts.app', pathPrefix: '/story' },
           { scheme: 'https', host: 'www.runts.app', pathPrefix: '/story' },
+          { scheme: 'https', host: 'runts.app', pathPrefix: '/author' },
+          { scheme: 'https', host: 'www.runts.app', pathPrefix: '/author' },
+          { scheme: 'https', host: 'runts.app', pathPrefix: '/narrator' },
+          { scheme: 'https', host: 'www.runts.app', pathPrefix: '/narrator' },
         ],
         category: ['BROWSABLE', 'DEFAULT'],
       },

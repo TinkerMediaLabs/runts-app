@@ -20,6 +20,13 @@ echo "Checking the UserFollowedTag byTagId index exists..."
 aws dynamodb describe-table --table-name "UserFollowedTag-${PROD_API_ID}-NONE" --region $REGION \
   --query 'Table.GlobalSecondaryIndexes[].[IndexName,IndexStatus]' --output text | grep -q "byTagId.*ACTIVE" \
   || { echo "UserFollowedTag byTagId index is missing or not ACTIVE yet - deploy production first."; exit 1; }
+echo "Checking the UserFollowedNarrator byNarratorId and StoryNarrator byStoryId indexes exist..."
+aws dynamodb describe-table --table-name "UserFollowedNarrator-${PROD_API_ID}-NONE" --region $REGION \
+  --query 'Table.GlobalSecondaryIndexes[].[IndexName,IndexStatus]' --output text | grep -q "byNarratorId.*ACTIVE" \
+  || { echo "UserFollowedNarrator byNarratorId index is missing or not ACTIVE yet - deploy production first."; exit 1; }
+aws dynamodb describe-table --table-name "StoryNarrator-${PROD_API_ID}-NONE" --region $REGION \
+  --query 'Table.GlobalSecondaryIndexes[].[IndexName,IndexStatus]' --output text | grep -q "byStoryId.*ACTIVE" \
+  || { echo "StoryNarrator byStoryId index is missing or not ACTIVE yet - deploy production first."; exit 1; }
 echo "Checking the byAuthorId index exists..."
 aws dynamodb describe-table --table-name "UserFollowedAuthor-${PROD_API_ID}-NONE" --region $REGION \
   --query 'Table.GlobalSecondaryIndexes[].[IndexName,IndexStatus]' --output text | grep -q "byAuthorId.*ACTIVE" \
@@ -36,6 +43,9 @@ aws iam put-role-policy --role-name $ROLE_NAME --policy-name RuntsNotifyPolicy -
        \"$T/UserDevice-${PROD_API_ID}-NONE\", \"$T/UserDevice-${PROD_API_ID}-NONE/index/*\",
        \"$T/UserFollowedTag-${PROD_API_ID}-NONE\", \"$T/UserFollowedTag-${PROD_API_ID}-NONE/index/*\",
        \"$T/StoryTag-${PROD_API_ID}-NONE\", \"$T/StoryTag-${PROD_API_ID}-NONE/index/*\",
+       \"$T/UserFollowedNarrator-${PROD_API_ID}-NONE\", \"$T/UserFollowedNarrator-${PROD_API_ID}-NONE/index/*\",
+       \"$T/StoryNarrator-${PROD_API_ID}-NONE\", \"$T/StoryNarrator-${PROD_API_ID}-NONE/index/*\",
+       \"$T/Narrator-${PROD_API_ID}-NONE\",
        \"$T/Tag-${PROD_API_ID}-NONE\",
        \"$T/Author-${PROD_API_ID}-NONE\"]},
     {\"Effect\": \"Allow\",
@@ -55,7 +65,7 @@ aws iam put-role-policy --role-name $ROLE_NAME --policy-name RuntsNotifyPolicy -
 echo "IAM policy updated."
 
 ( cd $LAMBDA_DIR && npm install --silent && npx tsc handler.ts --module commonjs --target es2020 --esModuleInterop true --skipLibCheck true --outDir . )
-grep -q "byAuthorId" $LAMBDA_DIR/handler.js || { echo "Compile did not produce the new handler - stopping."; exit 1; }
+grep -q "byNarratorId" $LAMBDA_DIR/handler.js || { echo "Compile did not produce the new handler - stopping."; exit 1; }
 ( cd $LAMBDA_DIR && rm -f /tmp/notify-lambda.zip && zip -qr /tmp/notify-lambda.zip . -x "*.ts" -x "tsconfig*" )
 aws lambda update-function-code --function-name $FUNCTION_NAME --zip-file fileb:///tmp/notify-lambda.zip --region $REGION --query '[FunctionName,LastModified,CodeSize]' --output text
 aws lambda wait function-updated --function-name $FUNCTION_NAME --region $REGION
