@@ -10,11 +10,14 @@
  *   1. Skip erotic stories
  *   2. AUTHOR phase: find all users following the story's author (skipping those who switched this author off),
  *      find their push tokens from the UserDevice table, send via the Expo Push API
- *   3. GENRE phase: for each (non-erotic) tag on the story, page through the people following that tag with
- *      notifications on (UserFollowedTag byTagId). Skip anyone the author push already reached, and cap each
+ *   3. NARRATOR phase: the same for each narrator of the story (StoryNarrator byStoryId), people following that
+ *      narrator with notifications on (UserFollowedNarrator byNarratorId). A separate push from the author one
+ *      (owner decision: two notifications are fine), but one per device per story however many of its narrators they follow.
+ *   4. GENRE phase: for each (non-erotic) tag on the story, page through the people following that tag with
+ *      notifications on (UserFollowedTag byTagId). Skip anyone the author or narrator push already reached, and cap each
  *      device at one genre push a day with a conditional write on UserDevice.lastGenrePushAt.
  *
- * Both phases walk pages (never a scan, flat memory) and hand the rest to a continuation message when the run
+ * All phases walk pages (never a scan, flat memory) and hand the rest to a continuation message when the run
  * time is nearly up, so any number of followers is covered.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -36,6 +39,49 @@ const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+// The narrators of a story (StoryNarrator byStoryId). Few per story, so a single page is plenty; capped for safety.
+async function getStoryNarratorIds(storyId) {
+    const result = await dynamo.send(new client_dynamodb_1.QueryCommand({
+        TableName: table('StoryNarrator'),
+        IndexName: 'byStoryId',
+        KeyConditionExpression: 'storyId = :s',
+        ExpressionAttributeValues: { ':s': { S: storyId } },
+        Limit: 20,
+    }));
+    return Array.from(new Set((result.Items ?? []).map((i) => (0, util_dynamodb_1.unmarshall)(i).narratorId).filter(Boolean))).slice(0, 10);
+}
+// One page of people following a narrator with notifications on (UserFollowedNarrator byNarratorId). A missing `notify` counts as ON.
+async function getNarratorFollowersPage(narratorId, startKey) {
+    const result = await dynamo.send(new client_dynamodb_1.QueryCommand({
+        TableName: table('UserFollowedNarrator'),
+        IndexName: 'byNarratorId',
+        KeyConditionExpression: 'narratorId = :nid',
+        FilterExpression: 'attribute_not_exists(notify) OR notify <> :off',
+        ExpressionAttributeValues: { ':nid': { S: narratorId }, ':off': { BOOL: false } },
+        ExclusiveStartKey: startKey,
+        Limit: 200,
+    }));
+    return {
+        userIds: (result.Items ?? []).map((i) => (0, util_dynamodb_1.unmarshall)(i).userId).filter(Boolean),
+        lastKey: result.LastEvaluatedKey,
+    };
+}
+// True when the person follows any of these narrators with notifications ON (so the narrator push covers them).
+async function followsAnyNarrator(userId, narratorIds) {
+    for (const narratorId of narratorIds) {
+        const result = await dynamo.send(new client_dynamodb_1.QueryCommand({
+            TableName: table('UserFollowedNarrator'),
+            IndexName: 'byUserAndNarrator',
+            KeyConditionExpression: 'userId = :u AND narratorId = :n',
+            ExpressionAttributeValues: { ':u': { S: userId }, ':n': { S: narratorId } },
+            Limit: 1,
+        }));
+        const item = result.Items?.[0];
+        if (item && (0, util_dynamodb_1.unmarshall)(item).notify !== false)
+            return true;
+    }
+    return false;
+}
 // One page of follower user ids via the UserFollowedAuthor byAuthorId index (never a table scan).
 async function getFollowersPage(authorId, startKey) {
     const result = await dynamo.send(new client_dynamodb_1.QueryCommand({
@@ -261,6 +307,24 @@ async function claimAuthorPush(deviceId, storyId) {
         return false;
     }
 }
+// Same as claimAuthorPush, for the narrator push: one per device per story, however many of the story's narrators they follow.
+async function claimNarratorPush(deviceId, storyId) {
+    try {
+        await dynamo.send(new client_dynamodb_1.UpdateItemCommand({
+            TableName: table('UserDevice'),
+            Key: { id: { S: deviceId } },
+            UpdateExpression: 'SET lastNarratorPushStoryId = :s',
+            ConditionExpression: 'attribute_exists(id) AND (attribute_not_exists(lastNarratorPushStoryId) OR lastNarratorPushStoryId <> :s)',
+            ExpressionAttributeValues: { ':s': { S: storyId } },
+        }));
+        return true;
+    }
+    catch (err) {
+        if (err?.name !== 'ConditionalCheckFailedException')
+            console.log('[notify-new-story] claimNarratorPush failed:', deviceId, err);
+        return false;
+    }
+}
 async function inBatches(items, size, fn) {
     const out = [];
     for (let i = 0; i < items.length; i += size)
@@ -345,12 +409,65 @@ const handler = async (event, context) => {
             console.log(`[notify-new-story] ${followerCount} follower(s), ${deviceCount} device(s) notified`);
             if (paused)
                 continue;
-            // Author followers are done: carry on with the genres in a fresh message (fresh time budget).
-            await queueContinuation({ phase: 'genre', tagIdx: 0 }, 'Author followers done, genres next');
+            // Author followers are done: carry on with the narrators in a fresh message (fresh time budget).
+            await queueContinuation({ phase: 'narrator', narratorIdx: 0 }, 'Author followers done, narrators next');
+            continue;
+        }
+        // ── NARRATOR phase ──────────────────────────────────────────────────
+        // Same walk as the author phase, once per narrator of the story. A device is told once per story.
+        if (phase === 'narrator') {
+            const narratorIds = await getStoryNarratorIds(storyId);
+            let narratorIdx = message.narratorIdx ?? 0;
+            let nLastKey = cursor ? JSON.parse(cursor) : undefined;
+            let paused = false;
+            while (narratorIdx < narratorIds.length) {
+                const narratorId = narratorIds[narratorIdx];
+                let narratorName = 'a narrator you follow';
+                try {
+                    const r = await dynamo.send(new client_dynamodb_1.GetItemCommand({ TableName: table('Narrator'), Key: { id: { S: narratorId } } }));
+                    if (r.Item)
+                        narratorName = (0, util_dynamodb_1.unmarshall)(r.Item).name ?? narratorName;
+                }
+                catch (err) {
+                    console.log('[notify-new-story] Narrator lookup failed:', err);
+                }
+                let followerCount = 0;
+                let deviceCount = 0;
+                do {
+                    const page = await getNarratorFollowersPage(narratorId, nLastKey);
+                    nLastKey = page.lastKey;
+                    followerCount += page.userIds.length;
+                    if (page.userIds.length === 0)
+                        continue;
+                    const found = await getDevices(page.userIds);
+                    const devices = (await inBatches(found, 20, async (d) => (await claimNarratorPush(d.id, storyId)) ? d : null))
+                        .filter((d) => d !== null);
+                    deviceCount += await sendPushNotifications(devices, `New story narrated by ${narratorName}`, `"${storyTitle}" is now available to listen`, storyId);
+                    if (nLastKey && context.getRemainingTimeInMillis() < TIME_MARGIN_MS) {
+                        await queueContinuation({ phase: 'narrator', narratorIdx, cursor: JSON.stringify(nLastKey) }, 'Time budget reached');
+                        paused = true;
+                        break;
+                    }
+                } while (nLastKey);
+                console.log(`[notify-new-story] narrator "${narratorName}": ${followerCount} follower(s), ${deviceCount} device(s) notified`);
+                if (paused)
+                    break;
+                narratorIdx++;
+                nLastKey = undefined;
+                if (narratorIdx < narratorIds.length && context.getRemainingTimeInMillis() < TIME_MARGIN_MS) {
+                    await queueContinuation({ phase: 'narrator', narratorIdx }, 'Time budget reached');
+                    paused = true;
+                    break;
+                }
+            }
+            if (paused)
+                continue;
+            await queueContinuation({ phase: 'genre', tagIdx: 0 }, 'Narrator followers done, genres next');
             continue;
         }
         // ── GENRE phase ─────────────────────────────────────────────────────
         const tagIds = await getStoryTagIds(storyId);
+        const storyNarratorIds = await getStoryNarratorIds(storyId);
         let tagIdx = message.tagIdx ?? 0;
         let lastKey = cursor ? JSON.parse(cursor) : undefined;
         // People already handled under an earlier genre of this story in this run (a person following several of its
@@ -374,11 +491,13 @@ const handler = async (event, context) => {
                     fresh.forEach(u => handled.add(u));
                 if (fresh.length > 0) {
                     const devices = await getDevices(fresh);
-                    // Anyone whose author push was just delivered already knows about this story.
+                    // Anyone whose author or narrator push was just delivered already knows about this story.
                     const userIds = Array.from(new Set(devices.map(d => d.userId)));
                     const covered = new Set();
-                    await inBatches(userIds, 20, async (u) => { if (await followsAuthor(u, authorId))
-                        covered.add(u); });
+                    await inBatches(userIds, 20, async (u) => {
+                        if (await followsAuthor(u, authorId) || await followsAnyNarrator(u, storyNarratorIds))
+                            covered.add(u);
+                    });
                     const candidates = devices.filter(d => !covered.has(d.userId));
                     const claimed = (await inBatches(candidates, 20, async (d) => (await claimGenreSlot(d.id)) ? d : null))
                         .filter((d) => d !== null);
