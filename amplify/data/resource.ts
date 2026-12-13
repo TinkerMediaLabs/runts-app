@@ -4,6 +4,7 @@ import { uploadUrl } from '../functions/upload-url/resource';
 import { deleteAccount } from '../functions/delete-account/resource';
 import { claimFreePremium } from '../functions/claim-free-premium/resource';
 import { freeStory } from '../functions/free-story/resource';
+import { listenReport } from '../functions/listen-report/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
 import { carPass } from '../functions/car-pass/resource';
@@ -791,6 +792,39 @@ Comment: a
       allow.group('admin').to(['read', 'delete']),
     ]),
 
+  // ── ListenMonth / ListenDay: the listening record the Creator Pool is calculated from (see functions/listen-report) ──
+  // ListenMonth: one row per person, story and month. id = `${userId}#${storyId}#${month}` (month = "2026-12", UTC).
+  // `sittings` is JSON text: sitting id to seconds played. Written only by the listen-report function; the monthly calculation
+  // reads every row of a month with a scan (no month index on purpose: one month value would be a hot partition).
+  // The byUserId index lets account deletion remove a person's rows (user-cleanup).
+  ListenMonth: a
+    .model({
+      id: a.id().required(),
+      userId: a.string().required(),
+      storyId: a.string().required(),
+      month: a.string().required(),
+      sittings: a.string(),
+      totalSeconds: a.integer(),
+      version: a.integer(),
+    })
+    .secondaryIndexes(index => [
+      index('userId').name('byUserId'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  // ListenDay: seconds a person has had counted today (all stories), id = `${userId}#${day}`. Limits one person to 16 hours a
+  // day. expiresAt (epoch seconds) is the table TTL attribute, so rows disappear on their own after about 3 days.
+  ListenDay: a
+    .model({
+      id: a.id().required(),
+      seconds: a.integer(),
+      expiresAt: a.integer(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+
   // ── StoryListenDay ────────────────────────────────────────────────────────
   // Plays per story per UTC day (id = `${day}#${storyId}`, day = YYYY-MM-DD). listens-aggregator adds to it
   // in the same batches that update Story.numListens, so a play costs no extra write at play time.
@@ -959,6 +993,13 @@ Comment: a
     .returns(a.string())
     .authorization(allow => [allow.authenticated()])
     .handler(a.handler.function(freeStory)),
+  // The app reports how long a sitting of a story has played, in total so far (see functions/listen-report). Returns true when accepted.
+  reportListening: a
+    .mutation()
+    .arguments({ storyId: a.string().required(), sittingId: a.string().required(), seconds: a.integer().required() })
+    .returns(a.boolean())
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(listenReport)),
   // The signed-in user claims 3 free months of Premium, once, while the offer is open (see functions/claim-free-premium).
   // Returns 'granted', 'already_claimed' or 'offer_closed'.
   claimFreePremium: a

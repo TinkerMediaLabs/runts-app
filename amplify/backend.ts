@@ -21,6 +21,7 @@ import { deleteAccount } from './functions/delete-account/resource';
 import { claimFreePremium } from './functions/claim-free-premium/resource';
 import { audioLinks } from './functions/audio-links/resource';
 import { freeStory } from './functions/free-story/resource';
+import { listenReport } from './functions/listen-report/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
@@ -67,6 +68,7 @@ const backend = defineBackend({
   claimFreePremium,
   audioLinks,
   freeStory,
+  listenReport,
   sharePreview,
   commentWrite,
   carProgress,
@@ -446,6 +448,23 @@ audioLinksFn.addEnvironment('SETTING_TABLE_NAME', settingTableForFree.tableName)
 freeStoryTable.grantReadWriteData(audioLinksFn);
 settingTableForFree.grantReadData(audioLinksFn);
 
+// ── listening record (Creator Pool) ───────────────────────────────────────
+// The app reports listening through the reportListening mutation (functions/listen-report, specs 85.1). ListenMonth holds one
+// row per person, story and month; ListenDay is the per-person daily budget and expires by itself (TTL attribute `expiresAt`).
+const listenRecordMonthTable = backend.data.resources.tables['ListenMonth'];
+const listenRecordDayTable = backend.data.resources.tables['ListenDay'];
+const listenReportFn = backend.listenReport.resources.lambda as lambda.Function;
+listenReportFn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
+listenReportFn.addEnvironment('LISTEN_DAY_TABLE_NAME', listenRecordDayTable.tableName);
+listenReportFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+listenRecordMonthTable.grantReadWriteData(listenReportFn);
+listenRecordDayTable.grantReadWriteData(listenReportFn);
+storyTable.grantReadData(listenReportFn);
+backend.data.resources.cfnResources.amplifyDynamoDbTables['ListenDay'].timeToLiveAttribute = {
+  attributeName: 'expiresAt',
+  enabled: true,
+};
+
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
 // stream record) deletes everything the user owned, reading each table through its userId index.
@@ -464,6 +483,7 @@ const cleanupTargets: { model: string; index: string }[] = [
   { model: 'UserDevice',          index: 'byUserId' },
   { model: 'Comment',             index: 'byUserAndCreatedAt' },
   { model: 'UserBlock',           index: 'byUserAndBlocked' },
+  { model: 'ListenMonth',         index: 'byUserId' },
   { model: 'CommentReport',       index: 'byUserAndComment' },
 ];
 userCleanupFn.addEnvironment('CLEANUP_TARGETS', Stack.of(userCleanupFn).toJsonString(
