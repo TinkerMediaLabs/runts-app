@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import TrackPlayer, { usePlaybackState, useIsPlaying, PlaybackState, Event } from '@rntp/player';
 import { audioEngine } from '@/features/audio/audioEngine';
 import { usePlayerUI } from '@/context/PlayerUIContext';
@@ -24,6 +25,7 @@ import { stopPreview } from '@/features/audio/preview';
 import { getDataAccess } from '../lib/dataAccess';
 import { askForAccount } from '../lib/requireAccount';
 import { audioLinks } from '../lib/audioLinks';
+import { listening } from '../lib/listening';
 import { FREE_START_SECONDS } from '../lib/freeStoryRule';
 import { refreshFreeStory, getFreeStatus, noteFreeStart, markFreeStartLocal, finishFreeStory, releaseFreeStory, resetFreeStory, setFreeStoryPremium } from '../lib/freeStory';
 
@@ -251,6 +253,7 @@ export const PlayerProvider = ({ children }: any) => {
         progressInterval.current = setInterval(async () => {
             if (!isPlayingRef.current) return;
             if (freeWatchRef.current?.storyId === storyId) freeWatchRef.current.playedMs += PROGRESS_INTERVAL_MS;
+            void listening.track(storyId, PROGRESS_INTERVAL_MS);   // the listening record (Creator Pool): real played time
             try {
                 const position = audioEngine.getCurrentPosition();
                 if (position > 0) {
@@ -267,6 +270,7 @@ export const PlayerProvider = ({ children }: any) => {
     };
 
     const stopProgressTracking = () => {
+        void listening.flush();   // send what has played since the last report
         if (progressInterval.current) {
             clearInterval(progressInterval.current);
             progressInterval.current = null;
@@ -478,6 +482,7 @@ export const PlayerProvider = ({ children }: any) => {
     const pause = async () => {
         isPlayingRef.current = false;
         await audioEngine.pause();
+        void listening.flush();
         setState(prev => ({ ...prev, isPlaying: false }));
 
         // The track can change or clear while the save is in flight, so its id is read once, up front.
@@ -743,7 +748,7 @@ export const PlayerProvider = ({ children }: any) => {
 
     useEffect(() => {
         const unsubscribe = Hub.listen('auth', ({ payload }) => {
-            if (payload.event === 'signedOut') { clearTrack(); resetFreeStory(); }
+            if (payload.event === 'signedOut') { clearTrack(); resetFreeStory(); void listening.reset(); }
         });
         return () => {
             stopProgressTracking();
@@ -752,6 +757,14 @@ export const PlayerProvider = ({ children }: any) => {
             if (sleepFadeRef.current)     clearTimeout(sleepFadeRef.current);
             unsubscribe();
         };
+    }, []);
+
+    // The listening record: send what has played when the app goes to the background, and send anything still waiting
+    // (offline listening, a killed app) when it opens again or comes back.
+    useEffect(() => {
+        void listening.flush();
+        const sub = AppState.addEventListener('change', () => { void listening.flush(); });
+        return () => sub.remove();
     }, []);
 
     return (
