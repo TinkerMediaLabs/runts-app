@@ -2,7 +2,7 @@
 //   ListenMonth: one row per person, story and month. id = `${userId}#${storyId}#${month}`.
 //   ListenDay:   how many seconds a person has had counted today. id = `${userId}#${day}`; expires by itself (TTL `expiresAt`).
 import { DynamoDBClient, GetItemCommand, PutItemCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
-import { emptyRow, type ListenRow } from './core';
+import { emptyRow, monthExpiry, type ListenRow } from './core';
 
 const dynamo = new DynamoDBClient({});
 
@@ -33,6 +33,7 @@ export async function writeMonth(
         sittings: { S: JSON.stringify(next.sittings) },
         totalSeconds: { N: String(next.totalSeconds) },
         version: { N: String((prev?.version ?? 0) + 1) },
+        expiresAt: { N: String(monthExpiry(who.month)) },
         createdAt: { S: nowIso }, updatedAt: { S: nowIso },
       },
       ...(prev

@@ -22,6 +22,7 @@ import { claimFreePremium } from './functions/claim-free-premium/resource';
 import { audioLinks } from './functions/audio-links/resource';
 import { freeStory } from './functions/free-story/resource';
 import { listenReport } from './functions/listen-report/resource';
+import { poolAggregator } from './functions/pool-aggregator/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
@@ -69,6 +70,7 @@ const backend = defineBackend({
   audioLinks,
   freeStory,
   listenReport,
+  poolAggregator,
   sharePreview,
   commentWrite,
   carProgress,
@@ -464,6 +466,36 @@ backend.data.resources.cfnResources.amplifyDynamoDbTables['ListenDay'].timeToLiv
   attributeName: 'expiresAt',
   enabled: true,
 };
+// Raw listener rows expire by themselves about 14 months after their month (see listen-report/core.ts monthExpiry).
+backend.data.resources.cfnResources.amplifyDynamoDbTables['ListenMonth'].timeToLiveAttribute = {
+  attributeName: 'expiresAt',
+  enabled: true,
+};
+
+// ── pool-aggregator: Creator Pool running totals (specs section 86) ───────
+// Folds the ListenMonth stream into StoryPoolMonth, exactly once per batch (PoolApplied markers, which expire by TTL).
+const poolMonthTable = backend.data.resources.tables['StoryPoolMonth'];
+const poolAppliedTable = backend.data.resources.tables['PoolApplied'];
+const poolAggregatorFn = backend.poolAggregator.resources.lambda as lambda.Function;
+poolAggregatorFn.addEnvironment('POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+poolAggregatorFn.addEnvironment('POOL_APPLIED_TABLE_NAME', poolAppliedTable.tableName);
+poolAggregatorFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+poolMonthTable.grantReadWriteData(poolAggregatorFn);
+poolAppliedTable.grantReadWriteData(poolAggregatorFn);
+storyTable.grantReadData(poolAggregatorFn);
+listenRecordMonthTable.grantStreamRead(poolAggregatorFn);
+poolAggregatorFn.addEventSource(new DynamoEventSource(listenRecordMonthTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 100,
+  maxBatchingWindow: Duration.seconds(60),
+  retryAttempts: 3,
+  bisectBatchOnError: true,
+  onFailure,
+}));
+backend.data.resources.cfnResources.amplifyDynamoDbTables['PoolApplied'].timeToLiveAttribute = {
+  attributeName: 'expiresAt',
+  enabled: true,
+};
 
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
@@ -566,6 +598,8 @@ const allFunctions: Record<string, lambda.Function> = {
   followCountAggregator: backend.followCountAggregator.resources.lambda as lambda.Function,
   tagIndexSync: backend.tagIndexSync.resources.lambda as lambda.Function,
   listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
+  listenReport: listenReportFn,
+  poolAggregator: poolAggregatorFn,
   userCleanup: backend.userCleanup.resources.lambda as lambda.Function,
   eroticPin: backend.eroticPin.resources.lambda as lambda.Function,
   uploadUrl: backend.uploadUrl.resources.lambda as lambda.Function,
