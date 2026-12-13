@@ -1,9 +1,13 @@
 import { computePool, DEFAULT_POOL_BP, isClosedMonth, runOrderError } from './core';
-import { approveRun, readCarriedOut, readMonthTotals, readPayees, readRuns, readStoryPoolFields, replaceRun } from './store';
+import { approveRun, readCarriedOut, readMonthTotals, readPayees, readPoolMonthRows, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
+import { compareTotals, foldRawItems, type StoryTotals } from './audit';
 
 // Admin-only. action 'run': calculate the draft for a CLOSED month from the net subscription revenue (whole cents) that the admin
-// types in. action 'approve': lock a finished draft. Months run in order with none skipped; an approved month never runs again.
+// types in. action 'approve': lock a finished draft. action 'audit': recompute a month's totals from the raw listening rows and compare
+// them with the stored totals (read-only; see audit.ts). Months run in order with none skipped; an approved month never runs again.
 // Nothing is paid by this function: it only produces the numbers to review. See core.ts and specs section 86.
+const AUDIT_BUDGET_MS = 240_000;       // the function times out at 300 s; stop reading well before that
+
 export const handler = async (event: any): Promise<string> => {
   const groups: string[] = event.identity?.groups ?? [];
   if (!groups.includes('admin')) throw new Error('Admins only.');
@@ -18,6 +22,23 @@ export const handler = async (event: any): Promise<string> => {
     const ok = await approveRun(month, event.identity?.username ?? event.identity?.sub ?? 'admin', nowIso);
     if (!ok) throw new Error(`${month} could not be approved (it changed while you were looking).`);
     return JSON.stringify({ month, status: 'approved' });
+  }
+
+  if (action === 'audit') {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Use a month like 2026-11.');
+    const deadline = now + AUDIT_BUDGET_MS;
+    const durations = new Map<string, number | null>();
+    const recomputed = new Map<string, StoryTotals>();
+    let rowsScanned = 0;
+    await scanListenMonth(month, deadline, async (items) => {
+      const missing = [...new Set(items.map(i => i.storyId as string).filter(id => typeof id === 'string' && !durations.has(id)))];
+      for (const id of missing) durations.set(id, null);            // claim first, so parallel segments do not fetch the same story twice
+      if (missing.length) { const found = await readStoryDurations(missing); for (const id of missing) durations.set(id, found[id] ?? null); }
+      rowsScanned += foldRawItems(recomputed, items, month, id => durations.get(id));
+    });
+    const stored = new Map<string, StoryTotals>();
+    for (const r of await readPoolMonthRows(month)) stored.set(r.storyId, { qualified: r.qualified, seconds: r.seconds });
+    return JSON.stringify({ ...compareTotals(month, recomputed, stored, rowsScanned), monthClosed: isClosedMonth(month, now) });
   }
 
   if (action !== 'run') throw new Error('Unknown action.');

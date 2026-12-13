@@ -6,6 +6,7 @@ import type { PayeeInput, RunRecord, RunResult } from './core';
 const dynamo = new DynamoDBClient({});
 const T = {
   poolMonth: process.env.STORY_POOL_MONTH_TABLE_NAME!,
+  listen: process.env.LISTEN_MONTH_TABLE_NAME!,
   story: process.env.STORY_TABLE_NAME!,
   payee: process.env.PAYEE_TABLE_NAME!,
   run: process.env.RUN_TABLE_NAME!,
@@ -144,4 +145,51 @@ export async function approveRun(month: string, by: string, nowIso: string): Pro
     if (e?.name === 'ConditionalCheckFailedException') return false;
     throw e;
   }
+}
+
+// ── audit reads (see audit.ts) ──
+
+// The stored running totals of a month, all fields (readMonthTotals above only needs the qualified count).
+export async function readPoolMonthRows(month: string): Promise<Array<{ storyId: string; qualified: number; seconds: number }>> {
+  const rows = await queryAll({
+    TableName: T.poolMonth, IndexName: 'byMonth',
+    KeyConditionExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
+  });
+  return rows.map(r => ({ storyId: r.storyId as string, qualified: Number(r.qualified ?? 0), seconds: Number(r.seconds ?? 0) }));
+}
+
+// Story lengths in seconds (the qualifying length depends on them). Unknown or deleted stories come back as null.
+export async function readStoryDurations(ids: string[]): Promise<Record<string, number | null>> {
+  const out: Record<string, number | null> = {};
+  for (const id of ids) out[id] = null;
+  for (const part of chunks(ids, 100)) {
+    let keys: any[] = part.map(id => ({ id: { S: id } }));
+    for (let attempt = 0; attempt < 5 && keys.length; attempt++) {
+      const res = await dynamo.send(new BatchGetItemCommand({ RequestItems: { [T.story]: { Keys: keys, ProjectionExpression: 'id, #d', ExpressionAttributeNames: { '#d': 'duration' } } } }));
+      for (const i of res.Responses?.[T.story] ?? []) { const u: any = unmarshall(i); out[u.id] = Number(u.duration ?? 0) || null; }
+      keys = (res.UnprocessedKeys?.[T.story]?.Keys as any[]) ?? [];
+    }
+    if (keys.length) throw new Error('Could not read every story length; run the check again.');
+  }
+  return out;
+}
+
+export const AUDIT_SEGMENTS = 8;
+
+// Reads every raw ListenMonth row of the month with parallel segmented scans and hands each page to `onItems`.
+// Throws (so nothing half-finished is ever reported as a result) if `deadline` (epoch ms) passes first.
+export async function scanListenMonth(month: string, deadline: number, onItems: (items: any[]) => Promise<void>): Promise<void> {
+  await Promise.all(Array.from({ length: AUDIT_SEGMENTS }, async (_, segment) => {
+    let key: any;
+    do {
+      if (Date.now() > deadline) throw new Error('The raw listening table is too large to check on demand now. Use a table export for this month instead.');
+      const res = await dynamo.send(new ScanCommand({
+        TableName: T.listen, Segment: segment, TotalSegments: AUDIT_SEGMENTS, ExclusiveStartKey: key,
+        FilterExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
+        ProjectionExpression: 'storyId, #m, sittings, totalSeconds',
+      }));
+      await onItems((res.Items ?? []).map(i => unmarshall(i)));
+      key = res.LastEvaluatedKey;
+    } while (key);
+  }));
 }

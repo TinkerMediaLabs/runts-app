@@ -1,6 +1,7 @@
 jest.mock('../../amplify/functions/creator-pool/store', () => ({
   readRuns: jest.fn(), readMonthTotals: jest.fn(), readStoryPoolFields: jest.fn(), readPayees: jest.fn(),
   readCarriedOut: jest.fn(), replaceRun: jest.fn(), approveRun: jest.fn(),
+  readPoolMonthRows: jest.fn(), readStoryDurations: jest.fn(), scanListenMonth: jest.fn(),
 }));
 import * as store from '../../amplify/functions/creator-pool/store';
 import { handler } from '../../amplify/functions/creator-pool/handler';
@@ -112,5 +113,51 @@ describe('creatorPool approve', () => {
   });
   it('refuses an unknown action', async () => {
     await expect(handler(ev({ action: 'pay', month: '2026-11' }))).rejects.toThrow('Unknown action');
+  });
+});
+
+describe('creatorPool audit', () => {
+  const row = (storyId: string, sittings: Record<string, number>, month = '2026-11') => ({ storyId, month, sittings: JSON.stringify(sittings), totalSeconds: Object.values(sittings).reduce((a, b) => a + b, 0) });
+  const audit = (over: any = {}, identity: any = admin) => ev({ action: 'audit', month: '2026-11', ...over }, identity);
+  beforeEach(() => {
+    s.readStoryDurations.mockImplementation(async (ids: string[]) => Object.fromEntries(ids.map(id => [id, 3600])));
+    s.scanListenMonth.mockImplementation(async (_m: string, _d: number, onItems: any) => { await onItems([row('a1', { s1aaaaaaa: 400 }), row('a1', { s1bbbbbbb: 400 }), row('b1', { s1aaaaaaa: 400 })]); });
+    s.readPoolMonthRows.mockResolvedValue([{ storyId: 'a1', qualified: 2, seconds: 800 }, { storyId: 'b1', qualified: 1, seconds: 400 }]);
+  });
+  it('reports a clean month and writes nothing', async () => {
+    const out = JSON.parse(await handler(audit()));
+    expect(out).toMatchObject({ month: '2026-11', ok: true, rowsScanned: 3, storiesChecked: 2, monthClosed: true, recomputed: { qualified: 3, seconds: 1200 }, stored: { qualified: 3, seconds: 1200 } });
+    expect(s.replaceRun).not.toHaveBeenCalled(); expect(s.approveRun).not.toHaveBeenCalled();
+  });
+  it('reports listening that the stored totals missed', async () => {
+    s.readPoolMonthRows.mockResolvedValue([{ storyId: 'a1', qualified: 1, seconds: 400 }, { storyId: 'b1', qualified: 1, seconds: 400 }]);
+    const out = JSON.parse(await handler(audit()));
+    expect(out.ok).toBe(false);
+    expect(out.understated).toMatchObject({ count: 1, items: [{ storyId: 'a1', storedQualified: 1, recomputedQualified: 2 }] });
+  });
+  it('asks for each story length once, even across pages', async () => {
+    s.scanListenMonth.mockImplementation(async (_m: string, _d: number, onItems: any) => { await onItems([row('a1', { s1aaaaaaa: 400 })]); await onItems([row('a1', { s1bbbbbbb: 400 })]); });
+    await handler(audit());
+    expect(s.readStoryDurations).toHaveBeenCalledTimes(1);
+    expect(s.readStoryDurations).toHaveBeenCalledWith(['a1']);
+  });
+  it('can check a month that is still open and says so', async () => {
+    expect(JSON.parse(await handler(audit({ month: '2026-12' }))).monthClosed).toBe(false);
+  });
+  it('gives the scan a deadline well inside the function timeout', async () => {
+    await handler(audit());
+    const deadline = s.scanListenMonth.mock.calls[0][1] as number;
+    expect(deadline - Date.now()).toBeLessThanOrEqual(240_000);
+    expect(deadline - Date.now()).toBeGreaterThan(0);
+  });
+  it('refuses non-admins before reading anything, and bad months', async () => {
+    await expect(handler(audit({}, { groups: [], username: 'x' }))).rejects.toThrow('Admins only');
+    expect(s.scanListenMonth).not.toHaveBeenCalled();
+    await expect(handler(audit({ month: 'November' }))).rejects.toThrow('Use a month like');
+    await expect(handler(audit({ month: '2026-13' }))).rejects.toThrow('Use a month like');
+  });
+  it('passes on a scan that ran out of time instead of reporting a partial result', async () => {
+    s.scanListenMonth.mockRejectedValue(new Error('too large'));
+    await expect(handler(audit())).rejects.toThrow('too large');
   });
 });
