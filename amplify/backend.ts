@@ -23,6 +23,7 @@ import { audioLinks } from './functions/audio-links/resource';
 import { freeStory } from './functions/free-story/resource';
 import { listenReport } from './functions/listen-report/resource';
 import { poolAggregator } from './functions/pool-aggregator/resource';
+import { creatorPool } from './functions/creator-pool/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
@@ -71,6 +72,7 @@ const backend = defineBackend({
   freeStory,
   listenReport,
   poolAggregator,
+  creatorPool,
   sharePreview,
   commentWrite,
   carProgress,
@@ -497,6 +499,25 @@ backend.data.resources.cfnResources.amplifyDynamoDbTables['PoolApplied'].timeToL
   enabled: true,
 };
 
+// ── creator-pool: the monthly draft and its approval (admins only, specs section 86) ──
+const creatorPoolFn = backend.creatorPool.resources.lambda as lambda.Function;
+const payeeTable = backend.data.resources.tables['CreatorPayee'];
+const poolRunTable = backend.data.resources.tables['PoolRun'];
+const poolLineTable = backend.data.resources.tables['PoolStoryLine'];
+const poolStatementTable = backend.data.resources.tables['PoolStatement'];
+creatorPoolFn.addEnvironment('STORY_POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+creatorPoolFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorPoolFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+creatorPoolFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
+creatorPoolFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
+creatorPoolFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+poolMonthTable.grantReadData(creatorPoolFn);
+storyTable.grantReadData(creatorPoolFn);
+payeeTable.grantReadData(creatorPoolFn);
+poolRunTable.grantReadWriteData(creatorPoolFn);
+poolLineTable.grantReadWriteData(creatorPoolFn);
+poolStatementTable.grantReadWriteData(creatorPoolFn);
+
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
 // stream record) deletes everything the user owned, reading each table through its userId index.
@@ -600,6 +621,7 @@ const allFunctions: Record<string, lambda.Function> = {
   listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
   listenReport: listenReportFn,
   poolAggregator: poolAggregatorFn,
+  creatorPool: creatorPoolFn,
   userCleanup: backend.userCleanup.resources.lambda as lambda.Function,
   eroticPin: backend.eroticPin.resources.lambda as lambda.Function,
   uploadUrl: backend.uploadUrl.resources.lambda as lambda.Function,
