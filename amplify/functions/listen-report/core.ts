@@ -69,3 +69,12 @@ export const monthOf = (ms: number) => new Date(ms).toISOString().slice(0, 7);
 export const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const monthRowId = (userId: string, storyId: string, month: string) => `${userId}#${storyId}#${month}`;
 export const dayRowId = (userId: string, day: string) => `${userId}#${day}`;
+
+// When a raw ListenMonth row may be deleted by the table itself (epoch seconds): the start of the month, 14 months later.
+// Long enough for disputes and audits; the running totals (StoryPoolMonth) are what the payout is calculated from.
+export const RETENTION_MONTHS = 14;
+export function monthExpiry(month: string): number {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) throw new Error('bad month');
+  return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1 + RETENTION_MONTHS, 1) / 1000);
+}

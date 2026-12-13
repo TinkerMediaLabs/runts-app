@@ -806,6 +806,7 @@ Comment: a
       sittings: a.string(),
       totalSeconds: a.integer(),
       version: a.integer(),
+      expiresAt: a.integer(),   // table TTL attribute (epoch seconds): about 14 months after the month the row belongs to
     })
     .secondaryIndexes(index => [
       index('userId').name('byUserId'),
@@ -819,6 +820,33 @@ Comment: a
     .model({
       id: a.id().required(),
       seconds: a.integer(),
+      expiresAt: a.integer(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+
+  // ── StoryPoolMonth / PoolApplied: Creator Pool running totals (see functions/pool-aggregator, specs section 86) ──
+  // StoryPoolMonth: one row per story and month. id = `${storyId}#${month}`. qualified = qualified listens (each listener counted at most
+  // 3 sittings per story per month), seconds = total listened. Written only by pool-aggregator. byMonth lets the month-end run read
+  // one month without touching listener rows. PoolApplied: "this batch was applied" markers (exactly-once); they expire by TTL.
+  StoryPoolMonth: a
+    .model({
+      id: a.id().required(),
+      storyId: a.string().required(),
+      month: a.string().required(),
+      qualified: a.integer(),
+      seconds: a.integer(),
+    })
+    .secondaryIndexes(index => [
+      index('month').sortKeys(['storyId']).name('byMonth'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  PoolApplied: a
+    .model({
+      id: a.id().required(),
       expiresAt: a.integer(),
     })
     .authorization(allow => [

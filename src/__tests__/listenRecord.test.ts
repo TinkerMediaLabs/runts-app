@@ -1,6 +1,6 @@
 import {
   applyReport, emptyRow, qualifiedSittings, qualifyingSeconds, monthOf, dayOf, monthRowId, dayRowId,
-  MAX_DAY_SECONDS, MAX_SITTING_SECONDS, MAX_SITTINGS_PER_STORY_MONTH,
+  MAX_DAY_SECONDS, MAX_SITTING_SECONDS, MAX_SITTINGS_PER_STORY_MONTH, monthExpiry,
 } from '../../amplify/functions/listen-report/core';
 
 const rep = (sittingId: any, seconds: any) => ({ sittingId, seconds });
@@ -84,4 +84,12 @@ describe('keys', () => {
     expect(monthRowId('u1', 's1', '2026-12')).toBe('u1#s1#2026-12');
     expect(dayRowId('u1', '2026-12-12')).toBe('u1#2026-12-12');
   });
+});
+
+describe('monthExpiry', () => {
+  it('is the start of the month 14 months later, in epoch seconds', () => {
+    expect(monthExpiry('2026-12')).toBe(Date.UTC(2028, 1, 1) / 1000);
+    expect(monthExpiry('2026-01')).toBe(Date.UTC(2027, 2, 1) / 1000);
+  });
+  it('refuses a bad month', () => { expect(() => monthExpiry('nope')).toThrow(); });
 });
