@@ -5,6 +5,7 @@ import { deleteAccount } from '../functions/delete-account/resource';
 import { claimFreePremium } from '../functions/claim-free-premium/resource';
 import { freeStory } from '../functions/free-story/resource';
 import { listenReport } from '../functions/listen-report/resource';
+import { creatorPool } from '../functions/creator-pool/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
 import { carPass } from '../functions/car-pass/resource';
@@ -452,6 +453,8 @@ Comment: a
       sequenceNumber: a.integer(),
       sceneCount: a.integer(),   // picture-book scenes; set by the CMS. App only queries StoryScene when > 0.
       previewStartSeconds: a.integer(),   // where the app's 30-second Preview begins; blank = the app default (60 s). Set in the CMS.
+      poolPayeeId: a.string(),    // Creator Pool: who is paid for this story (a CreatorPayee id); blank = Runts-owned, Runts keeps its share
+      poolAudioBy: a.string(),    // Creator Pool: 'AUTHOR' (the author supplied the finished audio, counts 1.25 times) or 'RUNTS'
       universeId: a.string(),
       pov: a.enum(['THIRD_PERSON', 'SECOND_PERSON', 'FIRST_PERSON', 'MULTIPLE_POV']),
       narrationType: a.enum(['AI', 'HUMAN', 'MIXED']),
@@ -853,6 +856,83 @@ Comment: a
       allow.group('admin').to(['read']),
     ]),
 
+  // ── Creator Pool: payees and monthly runs (see functions/creator-pool and specs section 86) ──
+  // CreatorPayee: a person or company paid from the pool. Holds NO tax numbers or bank details (those stay with the payout provider),
+  // only whether they are in place.
+  CreatorPayee: a
+    .model({
+      id: a.id().required(),
+      name: a.string().required(),
+      authorId: a.string(),
+      email: a.string(),
+      agreementSignedAt: a.string(),
+      taxOnFile: a.boolean().default(false),
+      payoutReady: a.boolean().default(false),
+      note: a.string(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['create', 'update', 'delete', 'read']),
+    ]),
+  // PoolRun: one per month (id = "2026-11"). status: computing -> draft -> approved. Written only by the creatorPool function.
+  // Money is in whole cents (floats hold whole numbers exactly far beyond any real amount).
+  PoolRun: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      status: a.string().required(),
+      netRevenueCents: a.float(),
+      poolBp: a.integer(),
+      poolCents: a.float(),
+      totalUnits: a.float(),
+      runtsKeepsCents: a.float(),
+      unallocatedCents: a.float(),
+      storyCount: a.integer(),
+      payeeCount: a.integer(),
+      computedAt: a.string(),
+      approvedAt: a.string(),
+      approvedBy: a.string(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  PoolStoryLine: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      storyId: a.string().required(),
+      payeeId: a.string(),
+      audioBy: a.string(),
+      qualified: a.float(),
+      weightUnits: a.float(),
+      amountCents: a.float(),
+    })
+    .secondaryIndexes(index => [
+      index('month').sortKeys(['storyId']).name('byMonth'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  PoolStatement: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      payeeId: a.string().required(),
+      earnedCents: a.float(),
+      carriedInCents: a.float(),
+      payableCents: a.float(),
+      status: a.string(),                 // payable | carried | held
+      heldReasons: a.string().array(),
+      carriedOutCents: a.float(),
+      storyIds: a.string().array(),
+    })
+    .secondaryIndexes(index => [
+      index('month').sortKeys(['payeeId']).name('byMonth'),
+      index('payeeId').sortKeys(['month']).name('byPayee'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+
   // ── StoryListenDay ────────────────────────────────────────────────────────
   // Plays per story per UTC day (id = `${day}#${storyId}`, day = YYYY-MM-DD). listens-aggregator adds to it
   // in the same batches that update Story.numListens, so a play costs no extra write at play time.
@@ -1028,6 +1108,14 @@ Comment: a
     .returns(a.boolean())
     .authorization(allow => [allow.authenticated()])
     .handler(a.handler.function(listenReport)),
+  // Admins only: action 'run' (calculate the draft for a closed month from the net revenue, in whole cents) or 'approve' (lock a draft).
+  // Returns JSON. See functions/creator-pool and specs section 86.
+  creatorPool: a
+    .mutation()
+    .arguments({ action: a.string().required(), month: a.string().required(), netRevenueCents: a.float(), poolBp: a.integer() })
+    .returns(a.string())
+    .authorization(allow => [allow.group('admin')])
+    .handler(a.handler.function(creatorPool)),
   // The signed-in user claims 3 free months of Premium, once, while the offer is open (see functions/claim-free-premium).
   // Returns 'granted', 'already_claimed' or 'offer_closed'.
   claimFreePremium: a
