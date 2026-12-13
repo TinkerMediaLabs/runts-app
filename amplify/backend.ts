@@ -517,6 +517,11 @@ payeeTable.grantReadData(creatorPoolFn);
 poolRunTable.grantReadWriteData(creatorPoolFn);
 poolLineTable.grantReadWriteData(creatorPoolFn);
 poolStatementTable.grantReadWriteData(creatorPoolFn);
+// The run reads and clears rows through the byMonth indexes. Granting a table does not cover its indexes, so say so explicitly.
+creatorPoolFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [poolMonthTable.tableArn, poolLineTable.tableArn, poolStatementTable.tableArn].map(arn => `${arn}/index/*`),
+}));
 
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
