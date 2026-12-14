@@ -12,6 +12,9 @@ export type ProgressDeps = {
   now: () => number;
   saveProgress: (a: { userId: string; owner: string; storyId: string; position: number }) => Promise<void>;
   finish: (a: { userId: string; owner: string; storyId: string }) => Promise<void>;
+  // The listening record (Creator Pool): called with every tick of a car-list story, before the progress is saved. A failure here
+  // is logged and never stops the progress from being saved. `final` is true when the story is within its last seconds.
+  listen?: (a: { userId: string; storyId: string; ts: number; position: number; final: boolean }) => Promise<void>;
 };
 
 export async function handleProgress(
@@ -31,7 +34,13 @@ export async function handleProgress(
   if (!Number.isFinite(position) || position <= 0 || position > 1_000_000) return { status: 204 };
 
   const base = { userId: who.userId, owner: who.owner, storyId: m[2] };
-  if (Number.isFinite(duration) && duration > 0 && position >= duration - FINISH_WITHIN_SECONDS) {
+  const final = Number.isFinite(duration) && duration > 0 && position >= duration - FINISH_WITHIN_SECONDS;
+  const ts = Number(body.timestamp);
+  if (deps.listen && Number.isFinite(ts)) {
+    try { await deps.listen({ userId: who.userId, storyId: m[2], ts, position, final }); }
+    catch (e) { console.warn('car-progress: listening record failed', e); }
+  }
+  if (final) {
     await deps.finish(base);
   } else {
     await deps.saveProgress({ ...base, position: Math.floor(position) });

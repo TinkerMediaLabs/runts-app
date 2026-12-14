@@ -202,6 +202,15 @@ carProgressFn.addEnvironment('PINNED_TABLE_NAME', carPinnedTable.tableName);
 carProgressFn.addEnvironment('FINISHED_TABLE_NAME', carFinishedTable.tableName);
 carProgressFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
 carProgressFn.addEnvironment('USER_TABLE_NAME', userTable.tableName);
+// The car's listening goes into the listening record through the same code as the phone (specs section 87).
+const carListenStateTable = backend.data.resources.tables['CarListenState'];
+carProgressFn.addEnvironment('LISTEN_MONTH_TABLE_NAME', backend.data.resources.tables['ListenMonth'].tableName);
+carProgressFn.addEnvironment('LISTEN_DAY_TABLE_NAME', backend.data.resources.tables['ListenDay'].tableName);
+carProgressFn.addEnvironment('CAR_LISTEN_STATE_TABLE_NAME', carListenStateTable.tableName);
+backend.data.resources.tables['ListenMonth'].grantReadWriteData(carProgressFn);
+backend.data.resources.tables['ListenDay'].grantReadWriteData(carProgressFn);
+carListenStateTable.grantReadWriteData(carProgressFn);
+backend.data.resources.cfnResources.amplifyDynamoDbTables['CarListenState'].timeToLiveAttribute = { attributeName: 'expiresAt', enabled: true };
 carInProgressTable.grantReadWriteData(carProgressFn);
 carPinnedTable.grantReadWriteData(carProgressFn);
 carFinishedTable.grantReadWriteData(carProgressFn);
@@ -544,6 +553,7 @@ const cleanupTargets: { model: string; index: string }[] = [
   { model: 'Comment',             index: 'byUserAndCreatedAt' },
   { model: 'UserBlock',           index: 'byUserAndBlocked' },
   { model: 'ListenMonth',         index: 'byUserId' },
+  { model: 'CarListenState',      index: 'byUserId' },
   { model: 'CommentReport',       index: 'byUserAndComment' },
 ];
 userCleanupFn.addEnvironment('CLEANUP_TARGETS', Stack.of(userCleanupFn).toJsonString(
