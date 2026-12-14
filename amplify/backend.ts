@@ -507,11 +507,13 @@ const poolLineTable = backend.data.resources.tables['PoolStoryLine'];
 const poolStatementTable = backend.data.resources.tables['PoolStatement'];
 creatorPoolFn.addEnvironment('STORY_POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
 creatorPoolFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorPoolFn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
 creatorPoolFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
 creatorPoolFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
 creatorPoolFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
 creatorPoolFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
 poolMonthTable.grantReadData(creatorPoolFn);
+listenRecordMonthTable.grantReadData(creatorPoolFn);      // the audit scans the raw listening rows (read only)
 storyTable.grantReadData(creatorPoolFn);
 payeeTable.grantReadData(creatorPoolFn);
 poolRunTable.grantReadWriteData(creatorPoolFn);
