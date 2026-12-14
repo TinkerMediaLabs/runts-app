@@ -24,6 +24,8 @@ import { freeStory } from './functions/free-story/resource';
 import { listenReport } from './functions/listen-report/resource';
 import { poolAggregator } from './functions/pool-aggregator/resource';
 import { creatorPool } from './functions/creator-pool/resource';
+import { creatorAdmin } from './functions/creator-admin/resource';
+import { creatorPortal } from './functions/creator-portal/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
@@ -38,6 +40,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
 import { StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
@@ -73,6 +76,8 @@ const backend = defineBackend({
   listenReport,
   poolAggregator,
   creatorPool,
+  creatorAdmin,
+  creatorPortal,
   sharePreview,
   commentWrite,
   carProgress,
@@ -534,6 +539,52 @@ creatorPoolFn.addToRolePolicy(new iam.PolicyStatement({
   resources: [poolMonthTable.tableArn, poolLineTable.tableArn, poolStatementTable.tableArn].map(arn => `${arn}/index/*`),
 }));
 
+// ── creator portal (specs section 88) ──
+// The "creator" group: people who may open the creator portal. Created here so every environment has it. (The "admin" group is
+// managed separately.) A creator can call only the creatorPortal query; the function reads only their own payee's rows.
+new cognito.CfnUserPoolGroup(backend.auth.stack, 'CreatorGroup', {
+  userPoolId: backend.auth.resources.userPool.userPoolId,
+  groupName: 'creator',
+  description: 'Creators who can open the creator portal and see their own earnings',
+});
+const creatorLoginTable = backend.data.resources.tables['CreatorLogin'];
+const payeeStoryTable = backend.data.resources.tables['PayeeStory'];
+
+// creator-admin: invite a creator (a Cognito login linked to a payee) and set who is paid for a story. Admins only.
+const creatorAdminFn = backend.creatorAdmin.resources.lambda as lambda.Function;
+creatorAdminFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorAdminFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+creatorAdminFn.addEnvironment('PAYEE_STORY_TABLE_NAME', payeeStoryTable.tableName);
+creatorAdminFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
+creatorAdminFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
+payeeTable.grantReadWriteData(creatorAdminFn);
+payeeStoryTable.grantReadWriteData(creatorAdminFn);
+creatorLoginTable.grantReadWriteData(creatorAdminFn);
+// Only the two story fields it needs, not the whole table.
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:GetItem', 'dynamodb:UpdateItem'], resources: [storyTable.tableArn] }));
+// Table grants do not cover indexes: the login lookup by payee goes through the byPayee index.
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${creatorLoginTable.tableArn}/index/*`] }));
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminAddUserToGroup', 'cognito-idp:ListUsers'],
+  resources: [backend.auth.resources.userPool.userPoolArn],
+}));
+
+// creator-portal: a creator's own earnings (read only).
+const creatorPortalFn = backend.creatorPortal.resources.lambda as lambda.Function;
+creatorPortalFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
+creatorPortalFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+creatorPortalFn.addEnvironment('PAYEE_STORY_TABLE_NAME', payeeStoryTable.tableName);
+creatorPortalFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
+creatorPortalFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+creatorPortalFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
+creatorPortalFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorPortalFn.addEnvironment('STORY_POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+for (const tbl of [creatorLoginTable, payeeTable, payeeStoryTable, poolRunTable, poolStatementTable, poolLineTable, storyTable, poolMonthTable]) tbl.grantReadData(creatorPortalFn);
+creatorPortalFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [payeeStoryTable, poolStatementTable].map(tbl => `${tbl.tableArn}/index/*`),
+}));
+
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
 // stream record) deletes everything the user owned, reading each table through its userId index.
@@ -639,6 +690,8 @@ const allFunctions: Record<string, lambda.Function> = {
   listenReport: listenReportFn,
   poolAggregator: poolAggregatorFn,
   creatorPool: creatorPoolFn,
+  creatorAdmin: creatorAdminFn,
+  creatorPortal: creatorPortalFn,
   userCleanup: backend.userCleanup.resources.lambda as lambda.Function,
   eroticPin: backend.eroticPin.resources.lambda as lambda.Function,
   uploadUrl: backend.uploadUrl.resources.lambda as lambda.Function,
