@@ -1,7 +1,8 @@
 // The real reads and writes for the Creator Pool run (see handler.ts, core.ts, specs section 86).
-import { DynamoDBClient, QueryCommand, ScanCommand, BatchGetItemCommand, BatchWriteItemCommand, PutItemCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
+import { DynamoDBClient, QueryCommand, ScanCommand, GetItemCommand, BatchGetItemCommand, BatchWriteItemCommand, PutItemCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { marshall, unmarshall } from '@aws-sdk/util-dynamodb';
 import type { PayeeInput, RunRecord, RunResult } from './core';
+import { payoutId, type PayeeContact, type PayoutRow, type PaymentPlan, type StatementRow } from './payout';
 
 const dynamo = new DynamoDBClient({});
 const T = {
@@ -12,6 +13,7 @@ const T = {
   run: process.env.RUN_TABLE_NAME!,
   line: process.env.LINE_TABLE_NAME!,
   statement: process.env.STATEMENT_TABLE_NAME!,
+  payout: process.env.PAYOUT_TABLE_NAME!,
 };
 const chunks = <X>(xs: X[], n: number): X[][] => { const o: X[][] = []; for (let i = 0; i < xs.length; i += n) o.push(xs.slice(i, i + n)); return o; };
 
@@ -192,4 +194,101 @@ export async function scanListenMonth(month: string, deadline: number, onItems: 
       key = res.LastEvaluatedKey;
     } while (key);
   }));
+}
+
+// ── payouts (see payout.ts and specs section 89) ──
+
+export async function readStatementsOfMonths(months: string[]): Promise<StatementRow[]> {
+  const out: StatementRow[] = [];
+  for (const month of months) {
+    const rows = await queryAll({
+      TableName: T.statement, IndexName: 'byMonth',
+      KeyConditionExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
+    });
+    for (const r of rows) out.push({ month: r.month, payeeId: r.payeeId, payableCents: Number(r.payableCents ?? 0), status: String(r.status ?? '') });
+  }
+  return out;
+}
+
+export async function readStatement(month: string, payeeId: string): Promise<StatementRow | null> {
+  const res = await dynamo.send(new GetItemCommand({ TableName: T.statement, Key: { id: { S: payoutId(month, payeeId) } } }));
+  if (!res.Item) return null;
+  const r: any = unmarshall(res.Item);
+  return { month: r.month, payeeId: r.payeeId, payableCents: Number(r.payableCents ?? 0), status: String(r.status ?? '') };
+}
+
+const toContact = (r: any): PayeeContact => ({ payeeId: r.id, name: r.name ?? r.id, email: r.email ?? null, ready: !!r.agreementSignedAt && !!r.taxOnFile && !!r.payoutReady });
+
+export async function readPayeeContacts(): Promise<PayeeContact[]> {
+  const out: PayeeContact[] = [];
+  let key: any;
+  do {
+    const res = await dynamo.send(new ScanCommand({ TableName: T.payee, ExclusiveStartKey: key }));
+    for (const i of res.Items ?? []) out.push(toContact(unmarshall(i)));
+    key = res.LastEvaluatedKey;
+  } while (key);
+  return out;
+}
+
+export async function readPayeeContact(payeeId: string): Promise<PayeeContact | null> {
+  const res = await dynamo.send(new GetItemCommand({ TableName: T.payee, Key: { id: { S: payeeId } } }));
+  return res.Item ? toContact(unmarshall(res.Item)) : null;
+}
+
+const toPayout = (r: any): PayoutRow => ({
+  month: r.month, payeeId: r.payeeId, amountCents: Number(r.amountCents ?? 0), method: r.method, reference: r.reference ?? null, paidOn: r.paidOn,
+  recordedAt: r.recordedAt, recordedBy: r.recordedBy ?? null, voidedAt: r.voidedAt ?? null, voidedBy: r.voidedBy ?? null, voidReason: r.voidReason ?? null,
+});
+
+// The table holds one small row per payment made (tens to a few thousand over the years), so it is read in full.
+export async function readPayouts(): Promise<PayoutRow[]> {
+  const out: PayoutRow[] = [];
+  let key: any;
+  do {
+    const res = await dynamo.send(new ScanCommand({ TableName: T.payout, ExclusiveStartKey: key }));
+    for (const i of res.Items ?? []) out.push(toPayout(unmarshall(i)));
+    key = res.LastEvaluatedKey;
+  } while (key);
+  return out;
+}
+
+export async function readPayout(month: string, payeeId: string): Promise<PayoutRow | null> {
+  const res = await dynamo.send(new GetItemCommand({ TableName: T.payout, Key: { id: { S: payoutId(month, payeeId) } } }));
+  return res.Item ? toPayout(unmarshall(res.Item)) : null;
+}
+
+// Records a payment. Succeeds only when there is no payment for the statement yet, or the earlier one was voided (that voided
+// record is kept in `history`). Returns false when someone else recorded it first, so a double click can never pay twice.
+export async function writePayout(plan: Extract<PaymentPlan, { ok: true }>, by: string, nowIso: string, previous: PayoutRow | null): Promise<boolean> {
+  const history = previous?.voidedAt ? [JSON.stringify(previous)] : [];
+  try {
+    await dynamo.send(new PutItemCommand({
+      TableName: T.payout,
+      Item: marshall({
+        id: payoutId(plan.month, plan.payeeId), month: plan.month, payeeId: plan.payeeId, amountCents: plan.amountCents, method: plan.method,
+        reference: plan.reference ?? undefined, paidOn: plan.paidOn, recordedAt: nowIso, recordedBy: by,
+        history: history.length ? history : undefined, __typename: 'Payout', createdAt: nowIso, updatedAt: nowIso,
+      }, { removeUndefinedValues: true }),
+      ConditionExpression: 'attribute_not_exists(id) OR attribute_exists(voidedAt)',
+    }));
+    return true;
+  } catch (e: any) {
+    if (e?.name === 'ConditionalCheckFailedException') return false;
+    throw e;
+  }
+}
+
+export async function voidPayoutRow(month: string, payeeId: string, by: string, nowIso: string, reason: string): Promise<boolean> {
+  try {
+    await dynamo.send(new UpdateItemCommand({
+      TableName: T.payout, Key: { id: { S: payoutId(month, payeeId) } },
+      UpdateExpression: 'SET voidedAt = :t, voidedBy = :b, voidReason = :r, updatedAt = :t',
+      ConditionExpression: 'attribute_exists(id) AND attribute_not_exists(voidedAt)',
+      ExpressionAttributeValues: { ':t': { S: nowIso }, ':b': { S: by }, ':r': { S: reason } },
+    }));
+    return true;
+  } catch (e: any) {
+    if (e?.name === 'ConditionalCheckFailedException') return false;
+    throw e;
+  }
 }

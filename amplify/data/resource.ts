@@ -978,6 +978,27 @@ Comment: a
       allow.group('admin').to(['read']),
     ]),
 
+  // Payout: one record per statement actually paid (id = statement id, "2026-11#payeeId"). Written only by the creatorPool function.
+  // Voided payments are kept, marked, never deleted. Money is in whole cents.
+  Payout: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      payeeId: a.string().required(),
+      amountCents: a.float(),
+      method: a.string(),                 // paypal | wise | bank | other
+      reference: a.string(),
+      paidOn: a.string(),                 // YYYY-MM-DD, the day the money was sent
+      recordedAt: a.string(),
+      recordedBy: a.string(),
+      voidedAt: a.string(),
+      voidedBy: a.string(),
+      voidReason: a.string(),
+      history: a.string().array(),        // earlier voided records of this statement (JSON)
+    })
+    .secondaryIndexes(index => [index('payeeId').sortKeys(['month']).name('byPayee')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
+
   // ── StoryListenDay ────────────────────────────────────────────────────────
   // Plays per story per UTC day (id = `${day}#${storyId}`, day = YYYY-MM-DD). listens-aggregator adds to it
   // in the same batches that update Story.numListens, so a play costs no extra write at play time.
@@ -1170,7 +1191,7 @@ Comment: a
     .handler(a.handler.function(creatorPortal)),
   creatorPool: a
     .mutation()
-    .arguments({ action: a.string().required(), month: a.string().required(), netRevenueCents: a.float(), poolBp: a.integer() })
+    .arguments({ action: a.string().required(), month: a.string(), netRevenueCents: a.float(), poolBp: a.integer(), payeeId: a.string(), method: a.string(), reference: a.string(), paidOn: a.string(), reason: a.string() })
     .returns(a.string())
     .authorization(allow => [allow.group('admin')])
     .handler(a.handler.function(creatorPool)),
