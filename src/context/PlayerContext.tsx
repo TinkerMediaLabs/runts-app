@@ -109,6 +109,9 @@ export const PlayerProvider = ({ children }: any) => {
     const currentTrackRef  = useRef<Track | null>(null);
     const isPlayingRef     = useRef(false);
     const progressInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+    // The story the car started. Its listening is counted on the server from the player's own 15-second posts (car-progress,
+    // specs section 87), so the phone must not count it again.
+    const carStoryRef = useRef<string | null>(null);
     // Last sampled position of the current story, to tell whether a car-queue change was a natural ending.
     const lastPositionRef   = useRef<{ id: string; position: number; duration: number } | null>(null);
 
@@ -253,7 +256,7 @@ export const PlayerProvider = ({ children }: any) => {
         progressInterval.current = setInterval(async () => {
             if (!isPlayingRef.current) return;
             if (freeWatchRef.current?.storyId === storyId) freeWatchRef.current.playedMs += PROGRESS_INTERVAL_MS;
-            void listening.track(storyId, PROGRESS_INTERVAL_MS);   // the listening record (Creator Pool): real played time
+            if (carStoryRef.current !== storyId) void listening.track(storyId, PROGRESS_INTERVAL_MS);   // the listening record (Creator Pool): real played time (a car story is counted by the server instead)
             try {
                 const position = audioEngine.getCurrentPosition();
                 if (position > 0) {
@@ -284,6 +287,7 @@ export const PlayerProvider = ({ children }: any) => {
 
     // ── Play ──────────────────────────────────────────────────────────────────
     const playTrack = async (track: Track, startOverride?: number) => {
+        carStoryRef.current = null;          // started from the phone: the phone counts its listening
         // Guests cannot play full stories (every normal entry point asks first; this is the backstop).
         if (getDataAccess() === 'guest') { askForAccount('listen to the full story', track?.id ? { kind: 'story', id: track.id } : undefined); return; }
         // Leaving a free story inside its first minute gives the free slot back, before this play asks for one.
@@ -414,6 +418,7 @@ export const PlayerProvider = ({ children }: any) => {
     // the previous story finished if it ended on its own.
     const adoptCarStory = async (storyId: string) => {
         const prev = currentTrackRef.current;
+        carStoryRef.current = storyId;      // from now on the car's own posts count this story's listening
         if (prev?.id === storyId) return;
 
         const last = lastPositionRef.current;
