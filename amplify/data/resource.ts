@@ -6,6 +6,8 @@ import { claimFreePremium } from '../functions/claim-free-premium/resource';
 import { freeStory } from '../functions/free-story/resource';
 import { listenReport } from '../functions/listen-report/resource';
 import { creatorPool } from '../functions/creator-pool/resource';
+import { creatorAdmin } from '../functions/creator-admin/resource';
+import { creatorPortal } from '../functions/creator-portal/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
 import { carPass } from '../functions/car-pass/resource';
@@ -890,10 +892,32 @@ Comment: a
       taxOnFile: a.boolean().default(false),
       payoutReady: a.boolean().default(false),
       note: a.string(),
+      loginEmail: a.string(),     // portal login (set by the creatorAdmin invite action)
+      invitedAt: a.string(),
     })
     .authorization(allow => [
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
+  // CreatorLogin: which payee a portal sign-in belongs to. id = the Cognito user's sub. Written only by the creatorAdmin function.
+  CreatorLogin: a
+    .model({
+      id: a.id().required(),
+      payeeId: a.string().required(),
+      email: a.string(),
+      invitedAt: a.string(),
+    })
+    .secondaryIndexes(index => [index('payeeId').name('byPayee')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
+  // PayeeStory: the stories a payee is paid for (id = payeeId#storyId), so the portal finds a creator's stories without scanning
+  // the Story table. Kept in step with Story.poolPayeeId in one transaction by the creatorAdmin function.
+  PayeeStory: a
+    .model({
+      id: a.id().required(),
+      payeeId: a.string().required(),
+      storyId: a.string().required(),
+    })
+    .secondaryIndexes(index => [index('payeeId').name('byPayee')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
   // PoolRun: one per month (id = "2026-11"). status: computing -> draft -> approved. Written only by the creatorPool function.
   // Money is in whole cents (floats hold whole numbers exactly far beyond any real amount).
   PoolRun: a
@@ -1131,6 +1155,19 @@ Comment: a
     .handler(a.handler.function(listenReport)),
   // Admins only: action 'run' (calculate the draft for a closed month from the net revenue, in whole cents) or 'approve' (lock a draft).
   // Returns JSON. See functions/creator-pool and specs section 86.
+  // Admin actions for the creator portal: action 'invite' (payeeId, email) or 'setStoryPayee' (storyId, payeeId, audioBy).
+  creatorAdmin: a
+    .mutation()
+    .arguments({ action: a.string().required(), payeeId: a.string(), email: a.string(), storyId: a.string(), audioBy: a.string() })
+    .returns(a.string())
+    .authorization(allow => [allow.group('admin')])
+    .handler(a.handler.function(creatorAdmin)),
+  // A creator's own earnings, for the creator portal. Returns JSON.
+  creatorPortal: a
+    .query()
+    .returns(a.string())
+    .authorization(allow => [allow.group('creator')])
+    .handler(a.handler.function(creatorPortal)),
   creatorPool: a
     .mutation()
     .arguments({ action: a.string().required(), month: a.string().required(), netRevenueCents: a.float(), poolBp: a.integer() })
