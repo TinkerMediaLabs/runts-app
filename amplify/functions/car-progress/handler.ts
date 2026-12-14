@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient, QueryCommand, PutItemCommand, UpdateItemCommand, DeleteItemCommand, GetItemCommand } from '@aws-sdk/client-dynamodb';
 import { handleProgress } from './core';
+import { applyTick, type CarState } from './ticks';
+import { recordListening } from '../listen-report/record';
 
 const db = new DynamoDBClient({});
 const T = {
@@ -9,7 +11,48 @@ const T = {
   finished: process.env.FINISHED_TABLE_NAME!,
   story: process.env.STORY_TABLE_NAME!,
   user: process.env.USER_TABLE_NAME!,
+  listenMonth: process.env.LISTEN_MONTH_TABLE_NAME!,
+  listenDay: process.env.LISTEN_DAY_TABLE_NAME!,
+  carState: process.env.CAR_LISTEN_STATE_TABLE_NAME!,
 };
+const STATE_LIFETIME_SECONDS = 2 * 24 * 3600;      // the table's TTL removes a state row two days after its last tick
+
+// Server-made sitting ids for the car: letters and digits, 8 to 40 characters (what the listening record accepts).
+const newSittingId = () => `car${randomUUID().replace(/-/g, '')}`.slice(0, 40);
+
+async function readState(id: string): Promise<CarState | null> {
+  const res = await db.send(new GetItemCommand({ TableName: T.carState, Key: { id: { S: id } }, ConsistentRead: true }));
+  const i = res.Item;
+  if (!i) return null;
+  return {
+    lastTs: Number(i.lastTs?.N ?? 0), lastPos: Number(i.lastPos?.N ?? 0), sittingId: i.sittingId?.S ?? '',
+    seconds: Number(i.seconds?.N ?? 0), reported: Number(i.reported?.N ?? 0),
+  };
+}
+
+// Conditional on the stored last tick still being the one that was read, so two ticks at once cannot both credit the same time.
+// Losing the race is harmless: the next tick measures from the stored one and covers both.
+async function writeState(id: string, who: { userId: string; storyId: string }, next: CarState, prev: CarState | null, nowIso: string): Promise<boolean> {
+  try {
+    await db.send(new PutItemCommand({
+      TableName: T.carState,
+      Item: {
+        id: { S: id }, __typename: { S: 'CarListenState' }, userId: { S: who.userId }, storyId: { S: who.storyId },
+        lastTs: { N: String(next.lastTs) }, lastPos: { N: String(next.lastPos) }, sittingId: { S: next.sittingId },
+        seconds: { N: String(next.seconds) }, reported: { N: String(next.reported) },
+        expiresAt: { N: String(Math.floor(Date.now() / 1000) + STATE_LIFETIME_SECONDS) },
+        createdAt: { S: nowIso }, updatedAt: { S: nowIso },
+      },
+      ...(prev
+        ? { ConditionExpression: 'lastTs = :t', ExpressionAttributeValues: { ':t': { N: String(prev.lastTs) } } }
+        : { ConditionExpression: 'attribute_not_exists(id)' }),
+    }));
+    return true;
+  } catch (e: any) {
+    if (e?.name === 'ConditionalCheckFailedException') return false;
+    throw e;
+  }
+}
 const INDEX = 'byUserAndStory';
 
 const rowsFor = async (table: string, userId: string, storyId: string) =>
@@ -39,6 +82,16 @@ export const handler = async (event: any) => {
     {
       secret: process.env.CAR_PASS_SECRET ?? '',
       now: () => Date.now(),
+
+      listen: async ({ userId, storyId, ts, position, final }) => {
+        const id = `${userId}#${storyId}`;
+        const prev = await readState(id);
+        const r = applyTick(prev, { ts, position }, newSittingId, final);
+        if (r.save && r.state && !(await writeState(id, { userId, storyId }, r.state, prev, new Date().toISOString()))) return;
+        if (r.report) {
+          await recordListening({ month: T.listenMonth, day: T.listenDay, story: T.story }, { userId, storyId, sittingId: r.report.sittingId, seconds: r.report.seconds, now: Date.now() });
+        }
+      },
 
       saveProgress: async ({ userId, owner, storyId, position }) => {
         const now = new Date().toISOString();

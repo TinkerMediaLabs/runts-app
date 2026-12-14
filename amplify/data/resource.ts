@@ -817,6 +817,27 @@ Comment: a
     .authorization(allow => [
       allow.group('admin').to(['read']),
     ]),
+  // CarListenState: where a person's car playback of one story was at its last 15-second tick, so the next tick can tell how much
+  // was really listened (see functions/car-progress/ticks.ts, specs section 87). id = `${userId}#${storyId}`. expiresAt is the
+  // table TTL (epoch seconds): rows vanish about two days after the last tick. Written only by the car-progress function.
+  CarListenState: a
+    .model({
+      id: a.id().required(),
+      userId: a.string().required(),
+      storyId: a.string().required(),
+      lastTs: a.float(),          // device clock of the last tick, milliseconds (too big for a 32-bit integer)
+      lastPos: a.float(),
+      sittingId: a.string(),
+      seconds: a.float(),
+      reported: a.integer(),
+      expiresAt: a.integer(),
+    })
+    .secondaryIndexes(index => [
+      index('userId').name('byUserId'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
   // ListenDay: seconds a person has had counted today (all stories), id = `${userId}#${day}`. Limits one person to 16 hours a
   // day. expiresAt (epoch seconds) is the table TTL attribute, so rows disappear on their own after about 3 days.
   ListenDay: a
