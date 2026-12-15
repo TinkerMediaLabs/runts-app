@@ -107,7 +107,7 @@ plugins: [
     ...(config.plugins ?? []),
     '@sentry/react-native/expo',
     './plugins/withAndroidAuto', // lists the app in Android Auto
-    ['./plugins/withCarPlay', { enabled: env.carPlay }], // lists the app in Apple CarPlay (iOS only; per bundle ID)
+    ['./plugins/withCarPlay', { enabled: env.carPlay || process.env.CARPLAY === '1' }], // lists the app in Apple CarPlay (iOS only; per bundle ID). CARPLAY=1 forces it on for a local simulator test
     './plugins/withLargeScreenOptOut', // keeps the portrait phone layout on Android 16 tablets and foldables
     './plugins/withOptionalFeatures', // portrait and wifi are optional so Play does not hide the app from devices
     './plugins/withoutMicrophoneService', // drops expo-audio's unused microphone foreground service (Play would ask to declare it)
