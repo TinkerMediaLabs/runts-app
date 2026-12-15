@@ -7,6 +7,7 @@ const envConfig = {
     iosBundleId:    'com.runtsapp.myapp.dev',
     icon:           './assets/images/icon.png',
     scheme:         'runts-dev',
+    carPlay:        false, // CarPlay Audio must be ticked for this bundle ID in Apple's portal before this can be true
   },
   staging: {
     name:           'Runts-Stg',
@@ -14,6 +15,7 @@ const envConfig = {
     iosBundleId:    'com.runtsapp.myapp.staging',
     icon:           './assets/images/icon.png',
     scheme:         'runts-staging',
+    carPlay:        false,
   },
   production: {
     name:           'Runts',
@@ -21,6 +23,7 @@ const envConfig = {
     iosBundleId:    'com.runtsapp.myapp',
     icon:           './assets/images/icon.png',
     scheme:         'runts',
+    carPlay:        true,
   },
 };
 
@@ -104,6 +107,7 @@ plugins: [
     ...(config.plugins ?? []),
     '@sentry/react-native/expo',
     './plugins/withAndroidAuto', // lists the app in Android Auto
+    ['./plugins/withCarPlay', { enabled: env.carPlay || process.env.CARPLAY === '1' }], // lists the app in Apple CarPlay (iOS only; per bundle ID). CARPLAY=1 forces it on for a local simulator test
     './plugins/withLargeScreenOptOut', // keeps the portrait phone layout on Android 16 tablets and foldables
     './plugins/withOptionalFeatures', // portrait and wifi are optional so Play does not hide the app from devices
     './plugins/withoutMicrophoneService', // drops expo-audio's unused microphone foreground service (Play would ask to declare it)
