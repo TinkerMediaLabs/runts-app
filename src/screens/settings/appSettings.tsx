@@ -3,14 +3,12 @@ import { View, Switch, TouchableOpacity, ScrollView, Modal, StyleSheet, Dimensio
 import { Text } from '@/components/common/AppText';
 
 import { LinearGradient } from 'expo-linear-gradient';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import MenuHeader from '../../components/common/MenuHeader';
 import Screen from '../../components/common/Screen';
 import { spacing } from '../../theme/spacing';
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
     getFavoriteThreshold,
@@ -43,17 +41,21 @@ import { useApp } from '../../context/AppContext';
 import PINEntryModal from '../../components/settings/PINEntryModal';
 import PINSetupModal from '../../components/settings/PINSetupModal';
 
-import { Notifications } from '../../lib/notifications';
 import { resetTips } from '../../tips/tipsStore';
 import { showChip } from '../../lib/chip';
 import { colors } from '@/theme/colors';
-import { fontSizes } from '@/theme/tokens';
+import { fontSizes, gradients } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
+import PaywallModal from '@/components/common/PaywallModal';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
+import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
+import Animated from 'react-native-reanimated';
 
 const { width } = Dimensions.get('window');
 
-const NOTIF_AUTHOR_KEY = '@runts/notificationsAuthorsEnabled';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -99,12 +101,11 @@ const ToggleRow = ({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
         >
-            <View style={[styles.rowIcon, iconColor ? { backgroundColor: `${iconColor}22` } : null]}>
-                <FontAwesome5
+            <View style={styles.rowIcon}>
+                <Icon
                     name={icon}
-                    size={iconSize.sm}
+                    size={iconSize.lg}
                     color={iconColor ?? colors.textSecondary}
-                    iconStyle="solid"
                 />
             </View>
             <View style={{ flex: 1 }}>
@@ -122,7 +123,7 @@ const ToggleRow = ({
             disabled={disabled}
             trackColor={{ false: '#333', true: iconColor ? `${iconColor}66` : 'rgba(0,255,255,0.4)' }}
             thumbColor={value ? (iconColor ?? colors.accent) : '#888'}
-            ios_backgroundColor="#333"
+            ios_backgroundColor={colors.gray33}
         />
     </View>
 );
@@ -147,13 +148,13 @@ const SelectRow = ({
     >
         <View style={styles.rowLeft}>
             <View style={styles.rowIcon}>
-                <FontAwesome5 name={icon} size={iconSize.sm} color={colors.textSecondary} iconStyle="solid" />
+                <Icon name={icon} size={iconSize.lg} color={colors.textSecondary} />
             </View>
             <Text style={styles.rowLabel}>{label}</Text>
         </View>
         <View style={styles.rowRight}>
             <Text style={styles.rowValue}>{value}</Text>
-            <FontAwesome5 name="chevron-right" size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
+            <Icon name="chevron-right" size={iconSize.xs} color={colors.textSecondary} />
         </View>
     </TouchableOpacity>
 );
@@ -184,12 +185,11 @@ const ActionRow = ({
         accessibilityHint={description}
     >
         <View style={styles.rowLeft}>
-            <View style={[styles.rowIcon, iconColor ? { backgroundColor: `${iconColor}22` } : null]}>
-                <FontAwesome5
+            <View style={styles.rowIcon}>
+                <Icon
                     name={icon}
-                    size={iconSize.sm}
+                    size={iconSize.lg}
                     color={iconColor ?? colors.textSecondary}
-                    iconStyle="solid"
                 />
             </View>
             <View style={{ flex: 1 }}>
@@ -203,7 +203,7 @@ const ActionRow = ({
                     <Text style={styles.badgeText}>{badge}</Text>
                 </View>
             ) : null}
-            <FontAwesome5 name="chevron-right" size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
+            <Icon name="chevron-right" size={iconSize.xs} color={colors.textSecondary} />
         </View>
     </TouchableOpacity>
 );
@@ -220,6 +220,7 @@ const Sheet = ({
     children: React.ReactNode;
 }) => {
     const insets = useSafeAreaInsets();
+    const { gesture, sheetStyle } = useSheetDrag(onClose, visible);
     return (
         <Modal
             visible={visible}
@@ -227,10 +228,13 @@ const Sheet = ({
             animationType="slide"
             onRequestClose={onClose}
         >
+          <GestureHandlerRootView style={{ flex: 1 }}>
             <TouchableWithoutFeedback onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
                 <View style={styles.sheetBackdrop} />
             </TouchableWithoutFeedback>
-            <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+            <Animated.View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }, sheetStyle]}>
+              <GestureDetector gesture={gesture}>
+                <View collapsable={false}>
                 <View style={styles.sheetHandle} />
                 <View style={styles.sheetHeader}>
                     <Text style={styles.sheetTitle}>{title}</Text>
@@ -240,11 +244,14 @@ const Sheet = ({
                         accessibilityRole="button"
                         accessibilityLabel="Close"
                     >
-                        <FontAwesome5 name="times" size={iconSize.sm} color={colors.textSecondary} iconStyle="solid" />
+                        <Icon name="close" size={iconSize.sm} color={colors.textSecondary} />
                     </TouchableOpacity>
                 </View>
+                </View>
+              </GestureDetector>
                 {children}
-            </View>
+            </Animated.View>
+          </GestureHandlerRootView>
         </Modal>
     );
 };
@@ -270,7 +277,7 @@ const OptionPill = ({
             {label}
         </Text>
         {active && (
-            <FontAwesome5 name="check" size={iconSize.xs} color={colors.accent} iconStyle="solid" style={{ marginLeft: 8 }} />
+            <Icon name="check" size={iconSize.xs} color={colors.accent} style={{ marginLeft: 8 }} />
         )}
     </TouchableOpacity>
 );
@@ -296,7 +303,9 @@ const EroticSection = ({
         eroticInPlaylist,
         setEroticEnabled,
         setEroticInPlaylist,
+        isPremium,
     } = useApp();
+    const [paywallOpen, setPaywallOpen] = useState(false);
 
     const EROTIC_ORANGE = '#ff7c2a';
     const isLocked = eroticPinEnabled && !eroticUnlockedThisSession;
@@ -313,8 +322,8 @@ const EroticSection = ({
                     accessibilityLabel="Locked. Enter your PIN to change erotic content settings"
                 >
                     <View style={styles.rowLeft}>
-                        <View style={[styles.rowIcon, { backgroundColor: `${EROTIC_ORANGE}22` }]}>
-                            <FontAwesome5 name="lock" size={iconSize.sm} color={EROTIC_ORANGE} iconStyle="solid" />
+                        <View style={styles.rowIcon}>
+                            <Icon name="lock" size={iconSize.lg} color={EROTIC_ORANGE} />
                         </View>
                         <View style={{ flex: 1 }}>
                             <Text style={styles.rowLabel}>Locked</Text>
@@ -323,7 +332,7 @@ const EroticSection = ({
                             </Text>
                         </View>
                     </View>
-                    <FontAwesome5 name="chevron-right" size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
+                    <Icon name="chevron-right" size={iconSize.xs} color={colors.textSecondary} />
                 </TouchableOpacity>
             </Section>
         );
@@ -339,10 +348,12 @@ const EroticSection = ({
                 description={
                     isUnderAge
                         ? 'Not available for users under 18'
-                        : 'Allow erotic stories to appear in the app'
+                        : isPremium
+                            ? 'Allow erotic stories to appear in the app'
+                            : 'A Premium feature. Tap to see Premium.'
                 }
                 value={eroticEnabled}
-                onChange={setEroticEnabled}
+                onChange={(on: boolean) => (on && !isPremium ? setPaywallOpen(true) : setEroticEnabled(on))}
                 disabled={isUnderAge}
                 iconColor={EROTIC_ORANGE}
             />
@@ -388,6 +399,7 @@ const EroticSection = ({
                     />
                 </>
             )}
+            <PaywallModal visible={paywallOpen} onClose={() => setPaywallOpen(false)} />
         </Section>
     );
 };
@@ -428,7 +440,7 @@ const AppSettings = ({ navigation }: any) => {
 
     // ── Appearance ────────────────────────────────────────────────────────────
 
-    const { userId, lockEroticSession } = useApp();
+    const { lockEroticSession } = useApp();
 
     // Leaving this screen re-locks the erotic settings, so a phone a parent just unlocked is not left open.
     useEffect(() => () => lockEroticSession(), []);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -443,26 +455,6 @@ const AppSettings = ({ navigation }: any) => {
     const [wifiOnly, setWifiOnly] = useState(true);
     const [haptics, setHaptics] = useState(true);
     const { totalSize, refresh: refreshDownloads } = useDownloads();
-
-    const [authorNotifications, setAuthorNotifications] = useState(true);
-
-    useEffect(() => {
-        AsyncStorage.getItem(NOTIF_AUTHOR_KEY).then(val => {
-            if (val !== null) setAuthorNotifications(val === 'true');
-        });
-    }, []);
-
-    const handleAuthorNotificationsChange = async (value: boolean) => {
-        setAuthorNotifications(value);
-        await AsyncStorage.setItem(NOTIF_AUTHOR_KEY, String(value));
-        if (userId) {
-            if (!value) {
-                await Notifications.unregisterToken(userId);
-            } else {
-                await Notifications.registerToken(userId);
-            }
-        }
-    };
 
     useEffect(() => {
         getFavoriteThreshold().then(setFavoriteThreshold);
@@ -511,7 +503,7 @@ const AppSettings = ({ navigation }: any) => {
     return (
         <Screen>
             <LinearGradient
-                colors={['#000', '#12121a', '#000']}
+                colors={gradients.screen.colors}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{ flex: 1 }}
@@ -554,7 +546,7 @@ const AppSettings = ({ navigation }: any) => {
                         <View style={styles.row}>
                             <View style={styles.rowLeft}>
                                 <View style={styles.rowIcon}>
-                                    <FontAwesome5 name="hdd" size={iconSize.sm} color={colors.textSecondary} iconStyle="solid" />
+                                    <Icon name="hdd" size={iconSize.lg} color={colors.textSecondary} />
                                 </View>
                                 <Text style={styles.rowLabel}>Storage Used</Text>
                             </View>
@@ -588,11 +580,13 @@ const AppSettings = ({ navigation }: any) => {
                     </Section>
 
                     {/* ── Erotic Content ── */}
-                    <EroticSection
-                        onOpenPinEntry={() => setPinEntryVisible(true)}
-                        onOpenPinSetup={() => setPinSetupVisible(true)}
-                        onOpenPinRemove={() => setPinRemoveVisible(true)}
-                    />
+                    {MATURE_CONTENT_ENABLED && (
+                        <EroticSection
+                            onOpenPinEntry={() => setPinEntryVisible(true)}
+                            onOpenPinSetup={() => setPinSetupVisible(true)}
+                            onOpenPinRemove={() => setPinRemoveVisible(true)}
+                        />
+                    )}
 
                     {/* ── Playback ── */}
                     <Section title="Playback">
@@ -625,12 +619,25 @@ const AppSettings = ({ navigation }: any) => {
 
                     {/* ── Notifications ── */}
                     <Section title="Notifications">
-                        <ToggleRow
-                            icon="bell"
-                            label="New stories from followed authors"
-                            description="Get notified when an author you follow publishes a new story"
-                            value={authorNotifications}
-                            onChange={handleAuthorNotificationsChange}
+                        <ActionRow
+                            icon="user"
+                            label="Author notifications"
+                            description="Choose which followed authors send you a note about new stories"
+                            onPress={() => navigation.navigate('AuthorNotificationsScreen')}
+                        />
+                        <RowDivider />
+                        <ActionRow
+                            icon="microphone"
+                            label="Narrator notifications"
+                            description="Choose which followed narrators send you a note about new stories"
+                            onPress={() => navigation.navigate('NarratorNotificationsScreen')}
+                        />
+                        <RowDivider />
+                        <ActionRow
+                            icon="tags"
+                            label="Genre notifications"
+                            description="Choose which followed genres send you a note about new stories"
+                            onPress={() => navigation.navigate('GenreNotificationsScreen')}
                         />
                     </Section>
 
@@ -764,10 +771,9 @@ const styles = StyleSheet.create({
         marginRight: 12,
     },
     rowIcon: {
-        width: 30,
-        height: 30,
+        width: 32,
+        height: 32,
         borderRadius: radius.sm,
-        backgroundColor: colors.surface3,
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 12,
@@ -807,7 +813,7 @@ const styles = StyleSheet.create({
         borderColor: 'rgba(255,124,42,0.3)',
     },
     badgeText: {
-        color: '#ff7c2a',
+        color: colors.warning,
         fontSize: fontSizes.caption,
         fontWeight: '600',
     },
@@ -835,7 +841,7 @@ const styles = StyleSheet.create({
         width: 36,
         height: 4,
         borderRadius: 2,
-        backgroundColor: '#ffffff30',
+        backgroundColor: colors.white30,
         alignSelf: 'center',
         marginBottom: 20,
     },
@@ -875,7 +881,7 @@ const styles = StyleSheet.create({
     },
     optionPillText: {
         fontSize: fontSizes.body,
-        color: '#ccc',
+        color: colors.grayCC,
         fontWeight: '500',
     },
     optionPillTextActive: {

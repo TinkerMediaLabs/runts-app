@@ -6,12 +6,13 @@ import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 
 import StoryTileList from '../../components/story/StoryTileList';
 import { useApp } from '@/context/AppContext';
+import BaseEmptyState from '@/components/common/EmptyState';
+import { askForAccount } from '@/lib/requireAccount';
 
-import FavoritesList from '../../components/story/FavoritesList';
+import MyTagsList from '../../components/tag/MyTagsList';
 import BookmarkList from '../../components/story/BookmarkList';
 
 import useStyles from '../../theme/styles';
@@ -22,29 +23,30 @@ import { useTipTarget } from '../../tips/useTipTarget';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 
 const { width } = Dimensions.get('window');
 
-type TabId = 'pinned' | 'favorites' | 'bookmarked';
+type TabId = 'pinned' | 'mytags' | 'bookmarked';
 type Tab   = { id: TabId; label: string };
 
 const TABS: Tab[] = [
     { id: 'pinned',      label: 'Pinned'      },
-    { id: 'favorites',   label: 'Favorites'   },
+    { id: 'mytags',      label: 'My Tags'     },
     { id: 'bookmarked',  label: 'Bookmarks'  },
 ];
 
 const EmptyState = ({ icon, title, subtitle }: { icon: any; title: string; subtitle: string }) => (
     <View style={styles.emptyState}>
         <View style={styles.emptyIconWrap}>
-            <FontAwesome5 name={icon} size={28} color={colors.textSecondary} iconStyle="solid" />
+            <Icon name={icon} size={28} color={colors.textSecondary} />
         </View>
         <Text style={styles.emptyTitle}>{title}</Text>
         <Text style={styles.emptySubtitle}>{subtitle}</Text>
     </View>
 );
 
-const PlaylistScreen = () => {
+const SignedInPlaylist = () => {
     const reorderTipRef = useTipTarget('reorder-button');
 
     const { userId } = useApp();
@@ -53,6 +55,7 @@ const PlaylistScreen = () => {
 
     const [activeTab, setActiveTab]         = useState<TabId>('pinned');
     const [reorderEnabled, setReorderEnabled] = useState(false);
+    const [filterOpen, setFilterOpen]         = useState(false);
 
     const indicatorX = useRef(new Animated.Value(0)).current;
     const TAB_WIDTH  = width / TABS.length;
@@ -60,6 +63,7 @@ const PlaylistScreen = () => {
     const handleTabPress = (tab: TabId, index: number) => {
         setActiveTab(tab);
         setReorderEnabled(false); // reset reorder when switching tabs
+        setFilterOpen(false);
         Animated.spring(indicatorX, {
             toValue: index * TAB_WIDTH,
             damping: 20,
@@ -82,29 +86,35 @@ const PlaylistScreen = () => {
                     <View style={styles.headerRow}>
                         <Text style={styles.headerTitle}>My Library</Text>
 
-                        {/* Reorder toggle — only shown on list tabs */}
-                        {/* Reorder toggle — only shown on pinned tab */}
-                            {activeTab === 'pinned' && (
-                            <TouchableOpacity
-                                ref={reorderTipRef as any}
-                                activeOpacity={0.7}
-                                onPress={() => setReorderEnabled(!reorderEnabled)}
-                                style={[styles.reorderButton, reorderEnabled && styles.reorderButtonActive]}
-                                accessibilityRole="button"
-                                accessibilityLabel={reorderEnabled ? 'Finish reordering' : 'Reorder pinned stories'}
-                                accessibilityState={{ selected: reorderEnabled }}
-                            >
-                                <FontAwesome5
-                                name="sort"
-                                size={iconSize.sm}
-                                color={reorderEnabled ? '#000' : colors.textSecondary}
-                                iconStyle="solid"
-                                />
-                                <Text style={[styles.reorderLabel, reorderEnabled && styles.reorderLabelActive]}>
-                                {reorderEnabled ? 'Done' : 'Reorder'}
-                                </Text>
-                            </TouchableOpacity>
-                            )}
+                        {/* Filter and reorder — only on the pinned tab. They are exclusive: dragging is off while a list is filtered. */}
+                        {activeTab === 'pinned' && (
+                            <View style={styles.headerActions}>
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    onPress={() => { setFilterOpen(!filterOpen); setReorderEnabled(false); }}
+                                    style={[styles.filterButton, filterOpen && styles.reorderButtonActive]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={filterOpen ? 'Close search and filters' : 'Search and filter pinned stories'}
+                                    accessibilityState={{ selected: filterOpen }}
+                                >
+                                    <Icon name="filter" size={iconSize.sm} color={filterOpen ? '#000' : colors.textSecondary} />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    ref={reorderTipRef as any}
+                                    activeOpacity={0.7}
+                                    onPress={() => { setReorderEnabled(!reorderEnabled); setFilterOpen(false); }}
+                                    style={[styles.reorderButton, reorderEnabled && styles.reorderButtonActive]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={reorderEnabled ? 'Finish reordering' : 'Reorder pinned stories'}
+                                    accessibilityState={{ selected: reorderEnabled }}
+                                >
+                                    <Icon name="sort" size={iconSize.sm} color={reorderEnabled ? '#000' : colors.textSecondary} />
+                                    <Text style={[styles.reorderLabel, reorderEnabled && styles.reorderLabelActive]}>
+                                        {reorderEnabled ? 'Done' : 'Reorder'}
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                        )}
                     </View>
 
                     {/* ── Tab bar ── */}
@@ -140,7 +150,7 @@ const PlaylistScreen = () => {
                 {/* Reorder hint */}
                 {activeTab === 'pinned' && reorderEnabled && (
                     <View style={styles.reorderHint}>
-                        <FontAwesome5 name="grip-lines" size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
+                        <Icon name="grip-lines" size={iconSize.xs} color={colors.textSecondary} />
                         <Text style={styles.reorderHintText}>Hold and drag items to reorder</Text>
                     </View>
                 )}
@@ -150,11 +160,11 @@ const PlaylistScreen = () => {
                 <Reanimated.View key={activeTab} entering={FadeIn.duration(180)} style={styles.content}>
 
                     {activeTab === 'pinned' && (
-                        <StoryTileList reorderEnabled={reorderEnabled} tabBarHeight={tabBarHeight} />
+                        <StoryTileList reorderEnabled={reorderEnabled} tabBarHeight={tabBarHeight} filterOpen={filterOpen} />
                     )}
 
-                    {activeTab === 'favorites' && (
-                        <FavoritesList tabBarHeight={tabBarHeight} />
+                    {activeTab === 'mytags' && (
+                        <MyTagsList tabBarHeight={tabBarHeight} />
                     )}
 
                     {activeTab === 'bookmarked' && (
@@ -188,6 +198,11 @@ const styles = StyleSheet.create({
         letterSpacing: 0.3,
     },
 
+    headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    filterButton: {
+        width: 34, height: 34, alignItems: 'center', justifyContent: 'center',
+        borderRadius: radius.xl, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.border,
+    },
     reorderButton: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -290,5 +305,26 @@ const styles = StyleSheet.create({
         lineHeight: 20,
     },
 });
+
+// Guests have no playlist yet: invite them to make an account instead of showing an error.
+const GuestPlaylist = () => {
+    const insets = useSafeAreaInsets();
+    return (
+        <View style={{ flex: 1, paddingTop: insets.top + 20 }}>
+            <BaseEmptyState
+                icon={<Icon name="bookmark" size={36} color={colors.textSecondary} />}
+                title="Your playlist lives here"
+                body="Pin stories to listen later, follow the genres you love, and pick up where you left off. A free account unlocks it."
+                actionLabel="Create a free account"
+                onAction={() => askForAccount('save stories to your playlist')}
+            />
+        </View>
+    );
+};
+
+const PlaylistScreen = () => {
+    const { isGuest } = useApp();
+    return isGuest ? <GuestPlaylist /> : <SignedInPlaylist />;
+};
 
 export default PlaylistScreen;

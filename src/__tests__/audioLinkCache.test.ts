@@ -56,3 +56,18 @@ describe('audio link cache', () => {
     expect(await cache.getOne('stories/x.mp3')).toBeNull();
   });
 });
+
+describe('audio link cache: free story start', () => {
+  it('fresh asks the server again even when a link is saved, and passes the story it may start', async () => {
+    const calls: any[] = [];
+    const cache = createAudioLinkCache({
+      fetchLinks: async (paths, ctx) => { calls.push({ paths, ctx }); return { expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(), links: paths.map(path => ({ path, url: 'https://x/' + path })) }; },
+    });
+    await cache.getOne('stories/audio/a.mp3');
+    await cache.getOne('stories/audio/a.mp3');                       // saved: no second call
+    expect(calls).toHaveLength(1);
+    await cache.getOne('stories/audio/a.mp3', { startStoryId: 's1', fresh: true });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].ctx).toEqual({ startStoryId: 's1', fresh: true });
+  });
+});

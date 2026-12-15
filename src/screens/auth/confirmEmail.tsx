@@ -41,8 +41,9 @@ const ConfirmEmail = ({ navigation, route }: any) => {
         setLoading(true); setError('');
         btnScale.value = withSequence(withTiming(0.96, { duration: 100 }), withSpring(1));
         try {
-            await confirmUserEmail(email, code.trim());
-            navigation.navigate('EmailSignIn');
+            const { signedIn } = await confirmUserEmail(email, code.trim());
+            // Signed in: the app switches to the signed-in screens on its own. Otherwise ask them to sign in.
+            if (!signedIn) navigation.navigate('EmailSignIn');
         } catch (err: any) {
             setError(err?.message || 'Invalid code. Please try again.');
         }
@@ -121,9 +122,9 @@ const s = StyleSheet.create({
     scroll:      { minHeight: height, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40 },
     heading:     { fontSize: fontSizes.display, marginBottom: 12 },
     subText:     { fontSize: fontSizes.body, color: colors.textSecondary, lineHeight: 22, marginBottom: 36 },
-    errorBox:    { backgroundColor: '#ff444415', borderWidth: 1, borderColor: '#ff444440', borderRadius: radius.lg, padding: 14, marginBottom: 24 },
-    errorText:   { color: '#ff8a8a', fontSize: fontSizes.small, textAlign: 'center' },
-    successBox:  { backgroundColor: '#00ffff15', borderWidth: 1, borderColor: colors.accentFaint, borderRadius: radius.lg, padding: 14, marginBottom: 24 },
+    errorBox:    { backgroundColor: colors.dangerFill, borderWidth: 1, borderColor: colors.dangerBorder, borderRadius: radius.lg, padding: 14, marginBottom: 24 },
+    errorText:   { color: colors.dangerText, fontSize: fontSizes.small, textAlign: 'center' },
+    successBox:  { backgroundColor: colors.accentWash, borderWidth: 1, borderColor: colors.accentFaint, borderRadius: radius.lg, padding: 14, marginBottom: 24 },
     successText: { color: colors.accent, fontSize: fontSizes.small, textAlign: 'center' },
     button:     { alignSelf: 'center', width: width * 0.86 },
     linkText:    { fontSize: fontSizes.small, color: colors.textSecondary, alignSelf: 'center', marginTop: 28 },

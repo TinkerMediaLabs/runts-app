@@ -17,12 +17,17 @@ import Animated, {
     Extrapolation,
 } from 'react-native-reanimated';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 
 import StoryTile   from '../../components/story/StoryTile';
-import SocialBlock from '../../components/story/SocialBlock';
+import AuthorLinks from '../../components/author/AuthorLinks';
 
 import { useAuthor } from '../../hooks/queries/useAuthors';
+import { useNarrator } from '../../hooks/queries/useNarrators';
+import { useNarratorImage } from '../../hooks/queries/useNarratorImage';
+import { useAuthorNames } from '../../hooks/queries/useAuthorNames';
+import { useStoriesByNarratorPaginated } from '../../hooks/queries/useNarratorStories';
+import { useIsFollowingNarrator, useFollowNarrator, useUnfollowNarrator } from '../../hooks/queries/useNarratorFollowing';
+import { shareProfile } from '@/lib/shareStory';
 import { useStoriesByAuthorPaginated } from '../../hooks/queries/useStories';
 import { useTagNames } from '../../hooks/queries/useTagNames';
 import { useStoryImage } from '../../hooks/queries/useStoryImage';
@@ -41,9 +46,18 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import { useIsGuest } from '../../lib/dataAccess';
+import { askForAccount } from '../../lib/requireAccount';
+import Icon from '@/components/common/Icon';
 const { width } = Dimensions.get('window');
 const AVATAR_SIZE   = 100;
-const HEADER_H      = 260;
+// The page content scrolls up under the sticky bar from the first pixel of scrolling, so the bar's background has to be
+// in place almost straight away; otherwise the buttons sit over the avatar and name with nothing behind them.
+const BAR_FADE_START = 10;
+const BAR_FADE_END   = 70;
+// The author's name in the bar appears as the name in the page scrolls out from under it.
+const TITLE_FADE_START = 110;
+const TITLE_FADE_END   = 170;
 const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
 
 // ---------------------------------------------------------------------------
@@ -52,7 +66,7 @@ const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
 
 const StatPill = ({ icon, label }: { icon: any; label: string }) => (
     <View style={styles.statPill}>
-        <FontAwesome5 name={icon} size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
+        <Icon name={icon} size={iconSize.xs} color={colors.textSecondary} />
         <Text style={styles.statText}>{label}</Text>
     </View>
 );
@@ -96,52 +110,78 @@ const CreatorProfile = () => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
     const route = useRoute();
-    const { id }: any = route.params;
+    // One screen for both: the narrator route passes kind: 'narrator'. Every query below is switched on only for its own
+    // kind (an empty id leaves a query idle), so an author page behaves exactly as before.
+    const { id, kind: kindParam }: any = route.params;
+    const isNarrator = kindParam === 'narrator';
+    const kind: 'author' | 'narrator' = isNarrator ? 'narrator' : 'author';
+    const authorKey = isNarrator ? '' : id;
+    const narratorKey = isNarrator ? id : '';
 
     const { eroticEnabled } = useApp();
 
-    const { data: followData, isLoading: followLoading } = useIsFollowing(id);
+    const { data: authorFollowData } = useIsFollowing(authorKey);
+    const { data: narratorFollowData } = useIsFollowingNarrator(narratorKey);
+    const followData = isNarrator ? narratorFollowData : authorFollowData;
     const isFollowing = followData?.isFollowing ?? false;
     const followRecordId = followData?.recordId ?? null;
 
-    const { mutate: followAuthor,   isPending: following   } = useFollowAuthor();
-    const { mutate: unfollowAuthor, isPending: unfollowing } = useUnfollowAuthor();
+    const { mutate: followAuthor }     = useFollowAuthor();
+    const { mutate: unfollowAuthor }   = useUnfollowAuthor();
+    const { mutate: followNarrator }   = useFollowNarrator();
+    const { mutate: unfollowNarrator } = useUnfollowNarrator();
 
+    const guest = useIsGuest();
     const handleToggleFollow = () => {
+    if (guest) {
+        askForAccount(isNarrator ? 'follow narrators' : 'follow authors', isNarrator ? { kind: 'followNarrator', id } : { kind: 'follow', id });
+        return;
+    }
     if (isFollowing && followRecordId) {
-        unfollowAuthor({ recordId: followRecordId, authorId: id });
+        if (isNarrator) unfollowNarrator({ recordId: followRecordId, narratorId: id });
+        else unfollowAuthor({ recordId: followRecordId, authorId: id });
     } else {
-        followAuthor(id);
+        if (isNarrator) followNarrator(id);
+        else followAuthor(id);
     }
     };
 
     // ── Real data ─────────────────────────────────────────────────────────────
-    const { data: author, isLoading: authorLoading } = useAuthor(id);
-    const { data: authorImageUrl } = useAuthorImage(author?.profilePicUri);
+    const { data: authorRow, isLoading: authorLoading } = useAuthor(authorKey);
+    const { data: narratorRow, isLoading: narratorLoading } = useNarrator(narratorKey);
+    const author: any = isNarrator ? narratorRow : authorRow;   // whoever this page is about (name, bio, picture, links)
+    const { data: authorPicUrl } = useAuthorImage(isNarrator ? null : author?.profilePicUri);
+    const { data: narratorPicUrl } = useNarratorImage(isNarrator ? author?.profilePicUri : null);
+    const authorImageUrl = isNarrator ? narratorPicUrl : authorPicUrl;
+    const authorStoriesQ = useStoriesByAuthorPaginated(authorKey, 30);
+    const narratorStoriesQ = useStoriesByNarratorPaginated(narratorKey, 30);
     const {
         data: storyPages,
         isLoading: storiesLoading,
         fetchNextPage,
         hasNextPage,
         isFetchingNextPage,
-    } = useStoriesByAuthorPaginated(id, 30);
+    } = (isNarrator ? narratorStoriesQ : authorStoriesQ) as typeof authorStoriesQ;
     const allStories = useMemo(() => storyPages?.pages.flatMap(p => p.items) ?? [], [storyPages]);
 
-    // Filter stories by this author
+    // This person's live stories (a narrator's list is already their own stories)
     const authorStories = useMemo(() => {
         if (!allStories) return [];
-        return allStories.filter(s =>
-            s.authorId === id &&
+        return allStories.filter((s: any) =>
+            (isNarrator || s.authorId === id) &&
             s.live === 'true' &&
             (eroticEnabled || s.isErotic !== 'true')
         );
-    }, [allStories, id, eroticEnabled]);
+    }, [allStories, id, isNarrator, eroticEnabled]);
+
+    // A narrator's stories have different authors: name each one on its tile.
+    const { data: authorNameMap = {} } = useAuthorNames(isNarrator ? authorStories.map((s: any) => s.authorId) : []);
 
     const { data: tagMap = {} } = useTagNames(
         authorStories.flatMap((s: any) => [s.primaryTagId, s.secondaryTagId])
     );
 
-    const isLoading = authorLoading || storiesLoading;
+    const isLoading = authorLoading || narratorLoading || storiesLoading;
 
     // ── Scroll animation ──────────────────────────────────────────────────────
     const scrollY = useSharedValue(0);
@@ -153,12 +193,12 @@ const CreatorProfile = () => {
     const topBarStyle = useAnimatedStyle(() => ({
         backgroundColor: interpolateColor(
             scrollY.value,
-            [HEADER_H - 80, HEADER_H],
+            [BAR_FADE_START, BAR_FADE_END],
             ['transparent', '#111']
         ),
         borderBottomWidth: interpolate(
             scrollY.value,
-            [HEADER_H - 20, HEADER_H],
+            [BAR_FADE_START + 20, BAR_FADE_END],
             [0, StyleSheet.hairlineWidth],
             Extrapolation.CLAMP
         ),
@@ -167,27 +207,10 @@ const CreatorProfile = () => {
     const titleStyle = useAnimatedStyle(() => ({
         opacity: interpolate(
             scrollY.value,
-            [HEADER_H - 60, HEADER_H],
+            [TITLE_FADE_START, TITLE_FADE_END],
             [0, 1],
             Extrapolation.CLAMP
         ),
-    }));
-
-    const headerStyle = useAnimatedStyle(() => ({
-        opacity: interpolate(
-            scrollY.value,
-            [0, HEADER_H * 2.0],
-            [1, 0],
-            Extrapolation.CLAMP
-        ),
-        transform: [{
-            translateY: interpolate(
-                scrollY.value,
-                [0, HEADER_H],
-                [0, -HEADER_H * 0.3],
-                Extrapolation.CLAMP
-            ),
-        }],
     }));
 
     // ── Loading ───────────────────────────────────────────────────────────────
@@ -201,7 +224,7 @@ const CreatorProfile = () => {
 
     // ── Render ────────────────────────────────────────────────────────────────
     const renderItem = ({ item }: any) => (
-        <AuthorStoryTile item={item} tagMap={tagMap} authorName={author?.name ?? ''} />
+        <AuthorStoryTile item={item} tagMap={tagMap} authorName={isNarrator ? (authorNameMap[item.authorId] ?? '') : (author?.name ?? '')} />
     );
 
     return (
@@ -214,7 +237,7 @@ const CreatorProfile = () => {
                 topBarStyle,
             ]}>
                 <TouchableOpacity hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} onPress={() => navigation.goBack()} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
-                    <FontAwesome5 name="times" size={iconSize.md} color={colors.textPrimary} iconStyle="solid" />
+                    <Icon name="close" size={iconSize.md} color={colors.textPrimary} />
                 </TouchableOpacity>
 
                 <Animated.Text numberOfLines={1} style={[styles.topBarTitle, titleStyle]}>
@@ -222,12 +245,22 @@ const CreatorProfile = () => {
                 </Animated.Text>
 
                <TouchableOpacity
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    onPress={() => shareProfile(kind, id, author?.name)}
+                    style={styles.shareBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share ${author?.name ?? kind}`}
+                >
+                    <Icon name="share" size={iconSize.md} color={colors.textPrimary} />
+                </TouchableOpacity>
+
+               <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={handleToggleFollow}
                     // disabled={following || unfollowing || followLoading}
                     style={[styles.followBtn, isFollowing && styles.followBtnActive]}
                     accessibilityRole="button"
-                    accessibilityLabel={isFollowing ? `Following ${author?.name ?? 'author'}` : `Follow ${author?.name ?? 'author'}`}
+                    accessibilityLabel={isFollowing ? `Following ${author?.name ?? kind}` : `Follow ${author?.name ?? kind}`}
                     accessibilityHint={isFollowing ? 'Double tap to unfollow' : undefined}
                     accessibilityState={{ selected: !!isFollowing }}
                     >
@@ -250,14 +283,14 @@ const CreatorProfile = () => {
                 contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
                 ListEmptyComponent={
                     <EmptyState
-                        icon={<FontAwesome5 name="book-open" size={40} color={colors.textSecondary} iconStyle="solid" />}
+                        icon={<Icon name="book-open" size={40} color={colors.textSecondary} />}
                         title="No stories yet"
-                        body="Check back soon for new stories from this author."
+                        body={isNarrator ? 'Check back soon for new stories from this narrator.' : 'Check back soon for new stories from this author.'}
                     />
                 }
 
                 ListHeaderComponent={
-                    <Animated.View style={[styles.header, headerStyle, { paddingTop: insets.top + 60 }]}>
+                    <View style={[styles.header, { paddingTop: insets.top + 60 }]}>
 
                        <LinearGradient
                             colors={['#000', '#000', '#000']}
@@ -275,6 +308,11 @@ const CreatorProfile = () => {
                                 <View style={styles.avatarRing} />
                             </View>
                         ) : null}
+
+                        {/* Role chip: AUTHOR or NARRATOR */}
+                        <View style={styles.roleChip} accessibilityLabel={isNarrator ? 'Narrator' : 'Author'}>
+                            <Text style={styles.roleChipText}>{isNarrator ? 'NARRATOR' : 'AUTHOR'}</Text>
+                        </View>
 
                         {/* Name */}
                         <Text style={styles.name}>{author?.name ?? ''}</Text>
@@ -301,13 +339,31 @@ const CreatorProfile = () => {
                             <Text style={styles.bio}>{author.bio}</Text>
                         ) : null}
 
-                        {/* Stories label */}
-                        <View style={styles.storiesLabel}>
-                            <Text style={styles.storiesLabelText}>Stories</Text>
-                            <View style={styles.storiesLabelLine} />
+                        {/* Website and social links: round line-icon buttons (each only when set) */}
+                        <AuthorLinks
+                            who={isNarrator ? 'Narrator' : 'Author'}
+                            website={author?.website} email={author?.email} facebook={author?.facebook}
+                            instagram={author?.instagram} twitter={author?.twitter} youTube={author?.youtube}
+                            tikTok={author?.tiktok} reddit={author?.reddit} deviantArt={author?.deviantArt}
+                            filmFreeway={author?.filmFreeway}
+                        />
+
+                        {/* Stories heading with the count and a cyan accent rule */}
+                        <View style={styles.storiesHead}>
+                            <View style={styles.storiesTitleRow}>
+                                <Text style={styles.storiesTitle}>Stories</Text>
+                                <Text style={styles.storiesCount}>({authorStories.length}{hasNextPage ? '+' : ''})</Text>
+                            </View>
+                            <LinearGradient
+                                colors={[colors.accent, 'rgba(0,255,255,0.15)', 'rgba(0,255,255,0.04)']}
+                                locations={[0, 0.25, 1]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={styles.storiesRule}
+                            />
                         </View>
 
-                    </Animated.View>
+                    </View>
                 }
 
                 ListFooterComponent={<View style={{ height: 80 }} />}
@@ -349,6 +405,24 @@ const styles = StyleSheet.create({
         fontSize: fontSizes.subtitle,
         fontWeight: '700',
         color: colors.textPrimary,
+    },
+    shareBtn: {
+        padding: 4,
+        marginRight: 12,
+    },
+    roleChip: {
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.xl,
+        paddingHorizontal: 10,
+        paddingVertical: 3,
+        marginBottom: 10,
+    },
+    roleChipText: {
+        color: colors.textSecondary,
+        fontSize: fontSizes.small,
+        fontWeight: '700',
+        letterSpacing: 1.2,
     },
     followBtn: {
         borderWidth: 1,
@@ -415,17 +489,17 @@ const styles = StyleSheet.create({
     statPill: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        backgroundColor: colors.surface2,
+        gap: 8,
+        backgroundColor: colors.fillFaint,
         borderRadius: radius.xl,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.fill,
     },
     statText: {
-        fontSize: fontSizes.caption,
-        color: colors.textSecondary,
+        fontSize: fontSizes.small,
+        color: colors.textStrong,
     },
 
     followBtnLarge: {
@@ -449,31 +523,38 @@ const styles = StyleSheet.create({
     },
 
     bio: {
-        color: colors.textSecondary,
-        fontSize: fontSizes.small,
-        lineHeight: 22,
-        textAlign: 'center',
-        marginBottom: 24,
+        width: '100%',
+        color: colors.textStrong,
+        fontSize: fontSizes.body,
+        lineHeight: 24,
+        textAlign: 'left',
+        marginBottom: 22,
     },
 
-    storiesLabel: {
+    storiesHead: {
         width: '100%',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
         marginTop: 4,
     },
-    storiesLabelText: {
-        fontSize: fontSizes.small,
-        fontWeight: '700',
-        color: colors.textSecondary,
-        textTransform: 'uppercase',
-        letterSpacing: 0.8,
+    storiesTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        gap: 8,
+        marginBottom: 8,
     },
-    storiesLabelLine: {
-        flex: 1,
-        height: StyleSheet.hairlineWidth,
-        backgroundColor: colors.surface3,
+    storiesTitle: {
+        fontSize: fontSizes.title,
+        fontWeight: '700',
+        color: colors.textPrimary,
+    },
+    storiesCount: {
+        fontSize: fontSizes.subtitle,
+        fontWeight: '500',
+        color: colors.accentSoft,
+    },
+    storiesRule: {
+        width: '100%',
+        height: 2,
+        borderRadius: 1,
     },
 });
 

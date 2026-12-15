@@ -1,10 +1,11 @@
 import { TouchableOpacity } from 'react-native';
+import { radius } from '@/theme/tokens';
 import Animated from 'react-native-reanimated';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { colors } from '@/theme/colors';
 import { useApp } from '@/context/AppContext';
 import useOnPlay from '@/components/functions/OnPlay';
 import { iconSize } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 
 const PlayButtonV3 = ({ style, id, title, audioUri, imageUri, author, isPremium = false }: any) => {
     const onPlay = useOnPlay();
@@ -23,16 +24,15 @@ const PlayButtonV3 = ({ style, id, title, audioUri, imageUri, author, isPremium 
                     alignItems:      'center',
                     justifyContent:  'center',
                     backgroundColor: colors.primary,
-                    borderRadius:    15,
+                    borderRadius:    radius.pill,
                     margin:          12,
                 }
             ]}>
-                <FontAwesome5
+                <Icon
                     name="play"
                     size={iconSize.sm}
-                    color="#171717"
+                    color={colors.ink}
                     style={{ marginLeft: 2 }}
-                    iconStyle="solid"
                 />
             </Animated.View>
         </TouchableOpacity>

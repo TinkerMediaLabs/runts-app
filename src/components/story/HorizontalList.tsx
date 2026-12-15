@@ -1,4 +1,5 @@
 import React from 'react';
+import { radius } from '@/theme/tokens';
 import { View, FlatList, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
@@ -6,7 +7,7 @@ import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RootStackParamList } from '../../types/types';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
+import Icon from '@/components/common/Icon';
 import HorzStoryTile from './HorizontalTile';
 import { spacing } from '../../theme/spacing';
 import { colors } from '@/theme/colors';
@@ -44,11 +45,11 @@ const HorizontalList = ({ stories, tagId, tagName, showSeeMore }: HorizontalList
             accessibilityLabel={tagName ? `See more ${tagName} stories` : 'See more stories'}
         >
             <View style={styles.seeMoreBubble}>
-                <FontAwesome5
+                <Icon
                     name="chevron-right"
                     size={iconSize.md}
-                    color="#888"
-                    iconStyle="solid"
+                    color={colors.gray88}
+                   
                 />
             </View>
             <Text style={styles.seeMoreText}>See More</Text>
@@ -72,6 +73,7 @@ const HorizontalList = ({ stories, tagId, tagName, showSeeMore }: HorizontalList
             credit={item.credit}
             nsfw={item.nsfw}
             isNew={item.isNew}
+            isPremium={item.isPremium === true}
             progressStatus={item.progressStatus}
             progressSeconds={item.progressSeconds}
         />
@@ -106,7 +108,7 @@ const styles = StyleSheet.create({
     seeMoreBubble: {
         width: 52,
         height: 52,
-        borderRadius: 26,
+        borderRadius: radius.pill,
         backgroundColor: colors.surface3,
         justifyContent: 'center',
         alignItems: 'center',
@@ -115,7 +117,7 @@ const styles = StyleSheet.create({
     seeMoreText: {
         fontSize: fontSizes.caption,
         fontWeight: '500',
-        color: '#888',
+        color: colors.gray88,
         textAlign: 'center',
     },
 });

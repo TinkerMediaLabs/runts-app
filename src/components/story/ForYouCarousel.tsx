@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Dimensions, TouchableOpacity, Share } from 'react-native';
+import { View, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
 import Animated, {
@@ -13,7 +13,7 @@ import Animated, {
 import Carousel       from 'react-native-reanimated-carousel';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
+import Icon from '@/components/common/Icon';
 
 import { useOpenStory } from '@/hooks/useStorySource';
 
@@ -31,7 +31,10 @@ import { CachedImageBackground } from '../common/CachedImage';
 import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
-import { iconSize } from '@/theme/tokens';
+import { iconSize, layout } from '@/theme/tokens';
+import { shareStory } from '@/lib/shareStory';
+import PremiumBadge from '@/components/common/PremiumBadge';
+import { useShowPremium } from '@/hooks/useShowPremium';
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -39,7 +42,7 @@ import { iconSize } from '@/theme/tokens';
 const { width, height } = Dimensions.get('window');
 
 const CARD_WIDTH  = width * 0.9;
-const CARD_HEIGHT = height * 0.40;
+const CARD_HEIGHT = Math.max(layout.heroMinHeight, Math.round(height * layout.heroRatio));
 const EXPAND_H    = 120;
 const TIMING_CFG  = { duration: 200, easing: Easing.out(Easing.quad) };
 const LISTENS_THRESHOLD = 1000;
@@ -78,13 +81,14 @@ type ItemProps = {
     progressStatus?: ProgressStatus;
     progressSeconds?: number;
     isFirst?: boolean;
+    reason?: string;
 };
 
 const CarouselItem = ({
     id, title, primaryTagName, secondaryTagName, summary,
     imageUri, audioUri, author, narratorDisplay, duration,
     numListens, avgRating, numRatings, spiceRating,
-    isPremium, isNew, progressStatus = 'none', progressSeconds = 0, isFirst = false,
+    isPremium, isNew, progressStatus = 'none', progressSeconds = 0, isFirst = false, reason = '',
 }: ItemProps) => {
 
     const cardTipRef = useTipTarget(isFirst ? 'foryou-card' : null);
@@ -98,7 +102,8 @@ const CarouselItem = ({
     const displayImageUri = resolvedImageUri ?? imageUri;
 
     const { isPremium: userIsPremium } = useApp();
-    const isLocked = (isPremium === true) && !userIsPremium;
+    const showPremium = useShowPremium(id, isPremium);
+    const isLocked = showPremium && !userIsPremium;
 
     const expandProgress = useSharedValue(0);
     const isExpanded     = useSharedValue(false);
@@ -111,11 +116,7 @@ const CarouselItem = ({
     };
 
     const handleShare = async () => {
-    await Share.share({
-        message: `Check out "${title}" on Runts: https://tinkermedia.net/runts/story/${id}`,
-        url: `https://tinkermedia.net/runts/story/${id}`,
-        title: title ?? 'Runts',
-    });
+    await shareStory(id, title);
 };
 
     const expandStyle = useAnimatedStyle(() => ({
@@ -150,14 +151,17 @@ const CarouselItem = ({
                         </View>
                     )}
 
+                    {/* PREMIUM across the middle of the cover */}
+                    {showPremium && <PremiumBadge />}
+
                     {/* Duration / progress pill — top right */}
                     {duration > 0 && (
                         <View style={styles.durationPill} pointerEvents="none">
-                            <FontAwesome5
+                            <Icon
                                 name={durationDisplay.icon}
-                                size={9}
+                                size={11}
                                 color={durationDisplay.color}
-                                iconStyle="solid"
+                               
                             />
                             <Text style={[styles.durationText, { color: durationDisplay.color }]}>
                                 {durationDisplay.text}
@@ -186,7 +190,7 @@ const CarouselItem = ({
                         style={styles.imageTap}
                         activeOpacity={1}
                         accessibilityRole="button"
-                        accessibilityLabel={`Open ${title}${author ? `, by ${author}` : ''}`}
+                        accessibilityLabel={`Open ${title}${author ? `, by ${author}` : ''}${reason ? `. ${reason}` : ''}`}
                         accessibilityActions={[{ name: 'toggle', label: 'Show or hide details' }]}
                         onAccessibilityAction={(e) => {
                             if (e.nativeEvent.actionName === 'toggle') toggleExpand();
@@ -199,36 +203,38 @@ const CarouselItem = ({
                         style={styles.infoPanel}
                         accessible={false}
                     >
+                        {reason ? <Text style={styles.reason} numberOfLines={1}>{reason}</Text> : null}
+
                         {/* Title row */}
                         <View style={styles.titleRow}>
                             <Text style={styles.title} numberOfLines={2}>{title}</Text>
                             <Animated.View style={[styles.chevron, chevronStyle]}>
-                                <FontAwesome5
+                                <Icon
                                     name="chevron-down"
                                     size={iconSize.xs}
                                     color={colors.textSecondary}
-                                    iconStyle="solid"
+                                   
                                 />
                             </Animated.View>
                         </View>
 
                         {/* Author + Narrator */}
-                        <View style={styles.metaRow}>
-                            <FontAwesome5
-                                name="book-open"
+                        <View style={[styles.metaRow, styles.authorRow]}>
+                            <Icon
+                                name="book-open" weight="fill"
                                 size={10}
                                 color={colors.textSecondary}
-                                iconStyle="solid"
+                               
                             />
                             <Text style={styles.metaText}>{author}</Text>
                             {narratorDisplay ? (
                                 <>
                                     <View style={styles.metaDot} />
-                                    <FontAwesome5
+                                    <Icon
                                         name="microphone"
                                         size={10}
                                         color={colors.textSecondary}
-                                        iconStyle="solid"
+                                       
                                     />
                                     <Text style={styles.metaText}>{narratorDisplay}</Text>
                                 </>
@@ -251,10 +257,10 @@ const CarouselItem = ({
                             {hasRating && (
                                 <>
                                     <View style={styles.metaDot} />
-                                    <FontAwesome5
-                                        name={'star' as any}
+                                    <Icon
+                                        name="star" weight="fill"
                                         size={10}
-                                        color={colors.gold} iconStyle="solid" />
+                                        color={colors.gold} />
                                     <Text style={[styles.metaText, { color: colors.gold }]}>
                                         {(avgRating as number).toFixed(1)}
                                     </Text>
@@ -271,11 +277,11 @@ const CarouselItem = ({
                             {showListens && (
                                 <>
                                     <View style={styles.metaDot} />
-                                    <FontAwesome5
+                                    <Icon
                                         name="headphones"
                                         size={10}
                                         color={colors.textSecondary}
-                                        iconStyle="solid"
+                                       
                                     />
                                     <Text style={styles.metaText}>{fmtListens(numListens)}</Text>
                                 </>
@@ -309,7 +315,7 @@ const CarouselItem = ({
                                             accessibilityLabel="Share story"
                                             hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                                         >
-                                            <FontAwesome5 name="share" size={iconSize.md} color={colors.textStrong} iconStyle="solid" />
+                                            <Icon name="share" size={iconSize.md} color={colors.textStrong} />
                                         </TouchableOpacity>
                                     </View>
                                 </View>
@@ -355,6 +361,7 @@ const ForYouCarousel = ({ stories, tagMap }: {
             isNew={item?.isNew === true}
             progressStatus={item?.progressStatus ?? 'none'}
             progressSeconds={item?.progressSeconds ?? 0}
+            reason={item?.reasonLabel ?? ''}
         />
     );
 
@@ -391,7 +398,6 @@ const styles = StyleSheet.create({
 
     container: {
         alignItems: 'center',
-        marginTop: 20,
     },
     itemWrapper: {
         flex: 1,
@@ -418,7 +424,7 @@ card: {
         position:       'absolute',
         top:            12,
         left:           12,
-        backgroundColor: '#141f1fa5',
+        backgroundColor: colors.tealScrim,
         borderRadius: radius.xl,
         paddingHorizontal: 10,
         paddingVertical: 5,
@@ -473,11 +479,19 @@ card: {
         paddingBottom:     10,
     },
 
+    reason: {
+        fontSize:      fontSizes.micro,
+        color:         colors.accent,
+        fontWeight:    '700',
+        letterSpacing: 0.3,
+        marginBottom:  3,
+    },
+
     titleRow: {
         flexDirection:  'row',
         alignItems:     'flex-start',
         justifyContent: 'space-between',
-        marginBottom:   5,
+        marginBottom:   2,
     },
     title: {
         flex:       1,
@@ -496,6 +510,10 @@ card: {
         alignItems:    'center',
         gap:           5,
         marginBottom:  3,
+    },
+    // Author sits close under the title; the genre tags get more room below it.
+    authorRow: {
+        marginBottom: 8,
     },
     metaText: {
         fontSize: fontSizes.caption,

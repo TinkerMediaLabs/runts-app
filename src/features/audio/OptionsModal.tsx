@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { radius } from '@/theme/tokens';
 import { View, TouchableOpacity, TouchableWithoutFeedback, StyleSheet, Dimensions } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
@@ -11,10 +12,10 @@ import Animated, {
   interpolate,
 } from 'react-native-reanimated';
 
-import Feather from '@react-native-vector-icons/feather';
 import { useTipTarget } from '../../tips/useTipTarget';
 import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -144,7 +145,7 @@ export default function OptionsModal({
     position: 'absolute',
   }));
 
-  const sleepValue = sleepEndOfStory ? 'End of story' : sleepMinutesLeft !== null ? `${sleepMinutesLeft} min left` : 'Off';
+  const sleepValue = sleepEndOfStory ? 'End of story' : sleepMinutesLeft !== null ? `${sleepMinutesLeft}m left` : 'Off';
   const run = (fn: () => void) => () => { onClose(); fn(); };
 
   return (
@@ -188,7 +189,7 @@ export default function OptionsModal({
             accessibilityRole="button"
             accessibilityLabel="Close player"
           >
-            <Feather name="x-circle" size={16} color="#ff6b6b" />
+            <Icon name="x-circle" size={16} color={colors.danger} />
             <Text style={styles.dismissText}>Close Player</Text>
           </TouchableOpacity>
 
@@ -208,10 +209,10 @@ export default function OptionsModal({
         accessibilityState={{ expanded: visible }}
       >
         <Animated.View style={menuIconStyle}>
-          <Feather name="more-vertical" size={24} color={colors.textPrimary} />
+          <Icon name="more-vertical" size={24} color={colors.textPrimary} />
         </Animated.View>
         <Animated.View style={closeIconStyle}>
-          <Feather name="x" size={22} color={colors.textPrimary} />
+          <Icon name="close" size={22} color={colors.textPrimary} />
         </Animated.View>
       </TouchableOpacity>
 
@@ -242,14 +243,14 @@ const styles = StyleSheet.create({
   card: {
     position: 'absolute',
     backgroundColor: colors.surface0,
-    borderRadius: 16,
+    borderRadius: radius.lg,
     paddingTop: OPTIONS_BUTTON_SIZE + 8,
     paddingBottom: 16,
     paddingHorizontal: 20,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    shadowColor: '#000',
+    shadowColor: colors.background,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.55,
     shadowRadius: 24,

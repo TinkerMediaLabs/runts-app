@@ -51,3 +51,7 @@ scripts/publish-lambda/node_modules
 
 scripts/__pycache__/
 scripts/*.zip
+
+# store submission credentials (never commit)
+google-service-account.json
+*service-account*.json

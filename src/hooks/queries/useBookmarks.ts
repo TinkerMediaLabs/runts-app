@@ -1,10 +1,12 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { generateClient } from 'aws-amplify/data';
 import { getCurrentUser } from 'aws-amplify/auth';
+import { useIsGuest } from '../../lib/dataAccess';
 import type { Schema } from '../../../amplify/data/resource';
 import { useApp } from '@/context/AppContext';
 import { Analytics } from '@/lib/analytics';
 import { unwrap } from '@/lib/amplifyResult';
+import { showChip } from '@/lib/chip';
 
 
 const PAGE_SIZE = 20;
@@ -17,8 +19,10 @@ const PAGE_SIZE = 20;
 
 export function useBookmarks() {
     const { eroticEnabled } = useApp();
+    const guest = useIsGuest();
 
     return useInfiniteQuery({
+        enabled: !guest,
         queryKey: ['bookmarks', eroticEnabled],
         queryFn: async ({ pageParam }: { pageParam: string | undefined }) => {
       const client = generateClient<Schema>();
@@ -95,6 +99,7 @@ export function useCreateBookmark() {
         },
        onSuccess: (_data, variables) => {
             queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+            showChip('Bookmark saved');
             Analytics.storyBookmarked({
                 storyId:         variables.storyId,
                 positionSeconds: variables.positionSeconds,
@@ -116,6 +121,27 @@ export function useDeleteBookmark() {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+        },
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Rename a bookmark
+// ---------------------------------------------------------------------------
+
+export function useUpdateBookmark() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ bookmarkId, name }: { bookmarkId: string; name: string }) => {
+      const client = generateClient<Schema>();
+            return unwrap(
+                await client.models.UserBookmark.update({ id: bookmarkId, name: name.trim() || 'My Bookmark' }),
+                'Rename bookmark',
+            );
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+            showChip('Bookmark renamed');
         },
     });
 }

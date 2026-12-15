@@ -7,7 +7,7 @@ import React, {
 } from 'react';
 import { SkeletonRows } from '../../components/common/Skeleton';
 import SharedEmptyState from '../../components/common/EmptyState';
-import { View, FlatList, TouchableOpacity, StyleSheet, Dimensions, ActivityIndicator, Modal, TouchableWithoutFeedback, ScrollView, InteractionManager } from 'react-native';
+import { View, FlatList, TouchableOpacity, StyleSheet, Dimensions, ActivityIndicator, Modal, TouchableWithoutFeedback, ScrollView } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
 import Animated, {
@@ -25,11 +25,12 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 
 import Screen      from '@/components/common/Screen';
 import StoryTile   from '../../components/story/StoryTile';
 import SearchInput from '../../components/common/SearchInput';
+import FollowBadge from '../../components/common/FollowBadge';
+import { useIsTagFollowed } from '../../hooks/queries/useTagFollowing';
 import ScreenHeader from '../../components/common/ScreenHeader';
 
 import { useStoryImage }  from '../../hooks/queries/useStoryImage';
@@ -42,7 +43,9 @@ import {
   useSearchTags,
   type SortOption,
   type DurationFilter,
+  DURATION_OPTIONS,
 } from '../../hooks/queries/useSearch';
+import FilterChip from '../../components/common/FilterChip';
 
 import { useAuthorImage } from '../../hooks/queries/useAuthorImage';
 
@@ -56,16 +59,17 @@ import { useApp } from '@/context/AppContext';
 
 import { CachedImage } from '../../components/common/CachedImage';
 import { colors } from '@/theme/colors';
-import { fontSizes } from '@/theme/tokens';
+import { fontSizes, gradients } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 type TabId = 'stories' | 'authors' | 'tags';
 
-// icon typed as any to bypass FontAwesome5's strict union type
+// icon names come from the Icon component (see components/common/Icon.tsx)
 const TABS: { id: TabId; label: string; icon: any }[] = [
   { id: 'stories', label: 'Stories', icon: 'headphones' },
   { id: 'authors', label: 'Authors', icon: 'user-edit'  },
@@ -79,12 +83,6 @@ const SORT_OPTIONS: { value: SortOption; label: string; icon: any }[] = [
   { value: 'shortest', label: 'Shortest First', icon: 'bolt'  },
 ];
 
-const DURATION_OPTIONS: { value: DurationFilter; label: string }[] = [
-  { value: 'any',    label: 'Any Length' },
-  { value: 'short',  label: 'Under 15m'  },
-  { value: 'medium', label: '15–30m'     },
-  { value: 'long',   label: 'Over 30m'   },
-];
 
 const DEBOUNCE_MS = 300;
 const SCRUNCH_END = 60; // scrollY value at which scrunch is complete
@@ -172,11 +170,10 @@ const SearchAuthorItem = React.memo(({
           <Text style={styles.authorBio} numberOfLines={2}>{item.bio}</Text>
         ) : null}
       </View>
-      <FontAwesome5
-        name={'chevron-right' as any}
+      <Icon
+        name="chevron-right"
         size={iconSize.xs}
         color={colors.textSecondary}
-        iconStyle="solid"
       />
     </TouchableOpacity>
   );
@@ -186,58 +183,24 @@ const SearchAuthorItem = React.memo(({
 // GenreTile
 // ---------------------------------------------------------------------------
 
-const GenreTile = React.memo(({ item, onPress }: { item: any; onPress: () => void }) => (
+const GenreTile = React.memo(({ item, onPress }: { item: any; onPress: () => void }) => {
+  const followed = useIsTagFollowed(item.id);
+  return (
   <TouchableOpacity
     activeOpacity={0.7}
     onPress={onPress}
     style={styles.genreTile}
     accessibilityRole="button"
-    accessibilityLabel={`${item.name}, ${item.storyCount ?? 0} ${(item.storyCount ?? 0) === 1 ? 'story' : 'stories'}`}
+    accessibilityLabel={`${item.name}, ${item.storyCount ?? 0} ${(item.storyCount ?? 0) === 1 ? 'story' : 'stories'}${followed ? ', following' : ''}`}
   >
-    <Text style={styles.genreTileName} numberOfLines={1}>{item.name}</Text>
+    {followed ? <FollowBadge size={18} /> : null}
+    <Text style={[styles.genreTileName, followed && { paddingRight: 22 }]} numberOfLines={1}>{item.name}</Text>
     <Text style={styles.genreTileCount}>
       {item.storyCount ?? 0} {(item.storyCount ?? 0) === 1 ? 'story' : 'stories'}
     </Text>
   </TouchableOpacity>
-));
-
-// ---------------------------------------------------------------------------
-// FilterChip
-// ---------------------------------------------------------------------------
-
-const FilterChip = ({
-  label,
-  active,
-  onPress,
-  icon,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-  icon?: any;
-}) => (
-  <TouchableOpacity
-    onPress={onPress}
-    activeOpacity={0.7}
-    style={[styles.filterChip, active && styles.filterChipActive]}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    accessibilityState={{ selected: active }}
-  >
-    {icon ? (
-      <FontAwesome5
-        name={icon}
-        size={10}
-        color={active ? '#000' : colors.textSecondary}
-        iconStyle="solid"
-        style={{ marginRight: 5 }}
-      />
-    ) : null}
-    <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-      {label}
-    </Text>
-  </TouchableOpacity>
-);
+  );
+});
 
 // ---------------------------------------------------------------------------
 // SwipeableSheet — shared bottom-sheet shell with swipe-down-to-close,
@@ -332,11 +295,10 @@ const SwipeableSheet = ({
             accessibilityState={{ checked: current === opt.value }}
           >
             <View style={styles.sheetOptionLeft}>
-              <FontAwesome5
+              <Icon
                 name={opt.icon}
                 size={iconSize.sm}
                 color={current === opt.value ? colors.accent : colors.textSecondary}
-                iconStyle="solid"
               />
               <Text style={[
                 styles.sheetOptionText,
@@ -346,7 +308,7 @@ const SwipeableSheet = ({
               </Text>
             </View>
             {current === opt.value && (
-              <FontAwesome5 name={'check' as any} size={iconSize.sm} color={colors.accent} iconStyle="solid" />
+              <Icon name="check" size={iconSize.sm} color={colors.accent} />
             )}
           </TouchableOpacity>
         ))}
@@ -390,7 +352,7 @@ const SwipeableSheet = ({
               {opt.label}
             </Text>
             {current === opt.value && (
-              <FontAwesome5 name={'check' as any} size={iconSize.sm} color={colors.accent} iconStyle="solid" />
+              <Icon name="check" size={iconSize.sm} color={colors.accent} />
             )}
           </TouchableOpacity>
         ))}
@@ -440,7 +402,7 @@ const GenreSheet = ({
             All Genres
           </Text>
           {current === null && (
-            <FontAwesome5 name={'check' as any} size={iconSize.sm} color={colors.accent} iconStyle="solid" />
+            <Icon name="check" size={iconSize.sm} color={colors.accent} />
           )}
         </TouchableOpacity>
         {tags.map(tag => (
@@ -460,7 +422,7 @@ const GenreSheet = ({
               {tag.name}
             </Text>
             {current === tag.id && (
-              <FontAwesome5 name={'check' as any} size={iconSize.sm} color={colors.accent} iconStyle="solid" />
+              <Icon name="check" size={iconSize.sm} color={colors.accent} />
             )}
           </TouchableOpacity>
         ))}
@@ -479,7 +441,7 @@ const EmptyState = ({ icon, title, subtitle }: {
   subtitle?: string;
 }) => (
   <SharedEmptyState
-    icon={<FontAwesome5 name={icon} size={40} color={colors.textSecondary} iconStyle="solid" />}
+    icon={<Icon name={icon} size={40} color={colors.textSecondary} />}
     title={title}
     body={subtitle}
   />
@@ -511,10 +473,12 @@ const SearchScreen = ({ navigation }: any) => {
   }, [debouncedQuery]);
 
   const inputRef = useRef<any>(null);
+  // The field takes focus natively on mount (autoFocus below), so the keyboard opens straight away. This is only a
+  // backup if the first focus is lost to the screen transition. It must NOT wait for InteractionManager: that waits
+  // for the story, author and genre searches to finish, which is why typing used to be blocked for a few seconds.
   useEffect(() => {
-    InteractionManager.runAfterInteractions(() => {
-      inputRef.current?.focus();
-    });
+    const t = setTimeout(() => inputRef.current?.focus(), 150);
+    return () => clearTimeout(t);
   }, []);
 
   // ── Scroll-based scrunch ──────────────────────────────────────────────────
@@ -682,7 +646,7 @@ const filteredTagResults = useMemo(() => {
   return (
     <Screen>
       <LinearGradient
-        colors={['#000', '#0f1112', '#000']}
+        colors={gradients.screen.colors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{ flex: 1 }}
@@ -693,11 +657,11 @@ const filteredTagResults = useMemo(() => {
           <View style={{ flex: 1 }}>
             <SearchInput
               ref={inputRef}
+              autoFocus
               value={inputValue}
               onChangeText={setInputValue}
               placeholder="Stories, authors, genres…"
               maxLength={50}
-              iconColor="rgba(0,0,0,0.5)"
               showClear
             />
           </View>
@@ -869,7 +833,7 @@ const filteredTagResults = useMemo(() => {
                     if (hasMoreTags && !tagsFetchingMore) fetchMoreTags();
                 }}
                 onEndReachedThreshold={0.4}
-                contentContainerStyle={styles.listContent}
+                contentContainerStyle={styles.genreListContent}
                 ListFooterComponent={
                     tagsFetchingMore
                         ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
@@ -1003,6 +967,11 @@ tabCountActive: {
   listContent: {
     paddingBottom: 120,
   },
+  // Genre tiles sit in a grid, so give them room under the tab bar.
+  genreListContent: {
+    paddingTop: 16,
+    paddingBottom: 120,
+  },
   loadingCenter: {
     flex: 1,
     justifyContent: 'center',
@@ -1022,7 +991,7 @@ tabCountActive: {
   authorAvatar: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface3,
     borderWidth: 1,
     borderColor: 'rgba(0,255,255,0.15)',

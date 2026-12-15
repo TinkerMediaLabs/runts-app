@@ -1,0 +1,116 @@
+import { computePool, DEFAULT_POOL_BP, isClosedMonth, runOrderError } from './core';
+import { approveRun, readCarriedOut, readPayeeContact, readPayeeContacts, readPayout, readPayouts, readStatement, readStatementsOfMonths, voidPayoutRow, writePayout, readMonthTotals, readPayees, readPoolMonthRows, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
+import { compareTotals, foldRawItems, type StoryTotals } from './audit';
+import { isMonth, isPayeeId, planOwed, planPayment, planVoid, yearlyTotals } from './payout';
+
+// Admin-only. action 'run': calculate the draft for a CLOSED month from the net subscription revenue (whole cents) that the admin
+// types in. action 'approve': lock a finished draft. action 'audit': recompute a month's totals from the raw listening rows and compare
+// them with the stored totals (read-only; see audit.ts). Actions 'owed', 'markPaid' and 'voidPayout' record payouts (see payout.ts). Months run in order with none skipped; an approved month never runs again.
+// Nothing is paid by this function: it only produces the numbers to review. See core.ts and specs section 86.
+const AUDIT_BUDGET_MS = 240_000;       // the function times out at 300 s; stop reading well before that
+
+export const handler = async (event: any): Promise<string> => {
+  const groups: string[] = event.identity?.groups ?? [];
+  if (!groups.includes('admin')) throw new Error('Admins only.');
+  const action = String(event.arguments?.action ?? '');
+  const month = String(event.arguments?.month ?? '');   // payout actions pass month inside the arguments they use
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  if (action === 'approve') {
+    const runs = await readRuns();
+    if (runs.find(r => r.month === month)?.status !== 'draft') throw new Error(`${month} is not a finished draft, so it cannot be approved.`);
+    const ok = await approveRun(month, event.identity?.username ?? event.identity?.sub ?? 'admin', nowIso);
+    if (!ok) throw new Error(`${month} could not be approved (it changed while you were looking).`);
+    return JSON.stringify({ month, status: 'approved' });
+  }
+
+  if (action === 'audit') {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Use a month like 2026-11.');
+    const deadline = now + AUDIT_BUDGET_MS;
+    const durations = new Map<string, number | null>();
+    const recomputed = new Map<string, StoryTotals>();
+    let rowsScanned = 0;
+    await scanListenMonth(month, deadline, async (items) => {
+      const missing = [...new Set(items.map(i => i.storyId as string).filter(id => typeof id === 'string' && !durations.has(id)))];
+      for (const id of missing) durations.set(id, null);            // claim first, so parallel segments do not fetch the same story twice
+      if (missing.length) { const found = await readStoryDurations(missing); for (const id of missing) durations.set(id, found[id] ?? null); }
+      rowsScanned += foldRawItems(recomputed, items, month, id => durations.get(id));
+    });
+    const stored = new Map<string, StoryTotals>();
+    for (const r of await readPoolMonthRows(month)) stored.set(r.storyId, { qualified: r.qualified, seconds: r.seconds });
+    return JSON.stringify({ ...compareTotals(month, recomputed, stored, rowsScanned), monthClosed: isClosedMonth(month, now) });
+  }
+
+  // Payouts (specs section 89). The app never moves money: an admin pays outside, then records it here.
+  if (action === 'owed') {
+    const runs = await readRuns();
+    const approvedMonths = new Set(runs.filter(r => r.status === 'approved').map(r => r.month));
+    const [statements, payouts, payees] = await Promise.all([readStatementsOfMonths([...approvedMonths].sort()), readPayouts(), readPayeeContacts()]);
+    const owed = planOwed({ approvedMonths, statements, payouts, payees });
+    const history = [...payouts].sort((a, b) => (b.recordedAt ?? '').localeCompare(a.recordedAt ?? '')).slice(0, 300);
+    return JSON.stringify({ owed, paid: history, yearly: yearlyTotals(payouts, payees) });
+  }
+
+  if (action === 'markPaid') {
+    const a = event.arguments ?? {};
+    if (!isMonth(a.month) || !isPayeeId(a.payeeId)) throw new Error('Use a month like 2026-11 and a valid payee.');
+    const runs = await readRuns();
+    const [statement, payee, existing] = await Promise.all([readStatement(a.month, a.payeeId), readPayeeContact(a.payeeId), readPayout(a.month, a.payeeId)]);
+    const plan = planPayment(
+      { month: a.month, payeeId: a.payeeId, method: a.method, reference: a.reference, paidOn: a.paidOn },
+      { approved: runs.find(r => r.month === a.month)?.status === 'approved', statement, payee, existing, today: nowIso.slice(0, 10) },
+    );
+    if (!plan.ok) throw new Error(plan.error);
+    const ok = await writePayout(plan, event.identity?.username ?? event.identity?.sub ?? 'admin', nowIso, existing);
+    if (!ok) throw new Error('That payment was just recorded by someone else. Refresh to see it.');
+    return JSON.stringify({ month: plan.month, payeeId: plan.payeeId, amountCents: plan.amountCents });
+  }
+
+  if (action === 'voidPayout') {
+    const a = event.arguments ?? {};
+    if (!isMonth(a.month) || !isPayeeId(a.payeeId)) throw new Error('Use a month like 2026-11 and a valid payee.');
+    const existing = await readPayout(a.month, a.payeeId);
+    const plan = planVoid(a.reason, existing);
+    if (!plan.ok) throw new Error(plan.error);
+    const ok = await voidPayoutRow(a.month, a.payeeId, event.identity?.username ?? event.identity?.sub ?? 'admin', nowIso, plan.reason);
+    if (!ok) throw new Error('That payment changed while you were looking. Refresh and try again.');
+    return JSON.stringify({ month: a.month, payeeId: a.payeeId, voided: true });
+  }
+
+  if (action !== 'run') throw new Error('Unknown action.');
+  if (!isClosedMonth(month, now)) throw new Error(`${month} has not ended yet, or is not a month (use YYYY-MM).`);
+  const netRevenueCents = event.arguments?.netRevenueCents;
+  const poolBp = event.arguments?.poolBp ?? DEFAULT_POOL_BP;
+  if (typeof netRevenueCents !== 'number' || !Number.isSafeInteger(netRevenueCents) || netRevenueCents < 0) throw new Error('Net revenue must be a whole number of cents.');
+
+  const runs = await readRuns();
+  const orderError = runOrderError(month, runs);
+  if (orderError) throw new Error(orderError);
+
+  const earlier = runs.filter(r => r.month < month).map(r => r.month).sort().pop() ?? null;
+  const [totals, payees, carriedInCents] = await Promise.all([
+    readMonthTotals(month),
+    readPayees(),
+    earlier ? readCarriedOut(earlier) : Promise.resolve({} as Record<string, number>),
+  ]);
+  const withListening = totals.filter(t => t.qualified > 0);
+  const fields = await readStoryPoolFields(withListening.map(t => t.storyId));
+
+  const result = computePool({
+    netRevenueCents, poolBp, payees, carriedInCents,
+    stories: withListening.map(t => ({
+      storyId: t.storyId, qualified: t.qualified,
+      payeeId: fields[t.storyId]?.payeeId ?? null,
+      audioBy: fields[t.storyId]?.audioBy === 'AUTHOR' ? 'AUTHOR' : 'RUNTS',
+    })),
+  });
+  await replaceRun({ month, netRevenueCents, poolBp, computedAt: nowIso }, result);
+
+  const held = result.statements.filter(s => s.status === 'held').length;
+  const payable = result.statements.filter(s => s.status === 'payable').length;
+  return JSON.stringify({
+    month, status: 'draft', poolCents: result.poolCents, runtsKeepsCents: result.runtsKeepsCents, unallocatedCents: result.unallocatedCents,
+    stories: result.lines.length, payees: result.statements.length, payable, held, carried: result.statements.length - payable - held,
+  });
+};

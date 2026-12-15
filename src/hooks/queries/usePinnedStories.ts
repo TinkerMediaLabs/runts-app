@@ -2,6 +2,8 @@ import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tansta
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../../amplify/data/resource';
 import { getCurrentUser } from 'aws-amplify/auth';
+import { useIsGuest } from '../../lib/dataAccess';
+import { askForAccount } from '../../lib/requireAccount';
 import { getOfflineEnabled } from '../../lib/offlineStorage';
 import { downloadStory, deleteDownload } from './useDownloads';
 import { useApp } from '@/context/AppContext';
@@ -15,8 +17,11 @@ const PINS_PAGE_SIZE = 30;
 // page to apply the erotic filters. The list screen loads more on scroll.
 export function usePinnedStories() {
     const { eroticEnabled, eroticInPlaylist } = useApp();
+    const guest = useIsGuest();
+    const queryClient = useQueryClient();
 
     return useInfiniteQuery({
+        enabled: !guest,
         queryKey: ['pinnedStories', eroticEnabled, eroticInPlaylist],
         queryFn: async ({ pageParam }: { pageParam: string | null }) => {
             const client = generateClient<Schema>();
@@ -29,6 +34,12 @@ export function usePinnedStories() {
             const storyResults = await Promise.all(
                 rows.map((r: any) => client.models.Story.get({ id: r.storyId }))
             );
+            // Each tile reads its story from the ['story', id] cache. Filling it here means a tile has its story the
+            // moment it is drawn (no blank row that grows later, no second request for the same story).
+            storyResults.forEach((r: any, i: number) => {
+                if (r?.data) queryClient.setQueryData(['story', rows[i].storyId], r.data);
+            });
+            rows.forEach((r: any) => queryClient.setQueryData(['isPinned', r.storyId], true));
             const items = rows.filter((_: any, i: number) => {
                 const story = storyResults[i]?.data;
                 if (story?.isErotic !== 'true') return true;
@@ -46,13 +57,14 @@ export function usePinnedStories() {
 
 // ─── Is THIS story pinned? One index lookup, cached per story ─────────────
 export function useIsPinned(storyId: string) {
+  const guest = useIsGuest();
   return useQuery({
     queryKey: ['isPinned', storyId],
     queryFn: async () => {
       const { userId } = await getCurrentUser();
       return (await findPinned(userId, storyId)).length > 0;
     },
-    enabled: !!storyId,
+    enabled: !!storyId && !guest,
     staleTime: 1000 * 60 * 5,
   });
 }
@@ -172,9 +184,12 @@ export function useUnpinStory() {
 export function useTogglePin() {
   const pinStory   = usePinStory();
   const unpinStory = useUnpinStory();
+  const guest = useIsGuest();
 
   return {
     toggle: (storyId: string, isPinned: boolean) => {
+      // Guests have no playlist: ask them to make an account instead of failing after the icon changes.
+      if (guest) { askForAccount('pin stories to your playlist', { kind: 'pin', id: storyId }); return; }
       if (isPinned) {
         unpinStory.mutate(storyId);
       } else {

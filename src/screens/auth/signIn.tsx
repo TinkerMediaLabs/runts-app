@@ -21,6 +21,7 @@ import { signInWithGoogle as googleSignIn, signInWithApple as appleSignIn } from
 import { friendlyAppleError } from '../../lib/appleSignIn';
 import { signInWithRedirect } from 'aws-amplify/auth';
 import { colors } from '@/theme/colors';
+import { useApp } from '../../context/AppContext';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 
@@ -29,6 +30,7 @@ const { width, height } = Dimensions.get('window');
 const SignIn = ({ navigation }: any) => {
 
     const styles = useStyles();
+    const { continueAsGuest, isGuest } = useApp();
 
     const [isErr, setIsErr] = useState(false);
     const [err, setErr] = useState('Error signing in.');
@@ -144,9 +146,9 @@ const SignIn = ({ navigation }: any) => {
                                 <Animated.View
                                     entering={FadeIn.duration(250)}
                                     style={{
-                                        backgroundColor: '#ff444415',
+                                        backgroundColor: colors.dangerFill,
                                         borderWidth: 1,
-                                        borderColor: '#ff444440',
+                                        borderColor: colors.dangerBorder,
                                         borderRadius: radius.xl,
                                         padding: 14,
                                         marginBottom: 16,
@@ -154,7 +156,7 @@ const SignIn = ({ navigation }: any) => {
                                 >
                                     <Text
                                         style={{
-                                            color: '#ff8a8a',
+                                            color: colors.dangerText,
                                             fontSize: fontSizes.small,
                                             textAlign: 'center',
                                         }}
@@ -279,7 +281,7 @@ const SignIn = ({ navigation }: any) => {
                                                 marginVertical: 10,
                                                 backgroundColor: colors.surface0,
                                                 borderWidth: 1,
-                                                borderColor: '#ffffff22',
+                                                borderColor: colors.white22,
                                                 justifyContent: 'center',
                                                 borderRadius: radius.xl,
                                             },
@@ -317,7 +319,7 @@ const SignIn = ({ navigation }: any) => {
                                 style={{
                                     alignSelf: 'center',
                                     width: width - 60,
-                                    borderColor: '#ffffff12',
+                                    borderColor: colors.white12,
                                     paddingTop: 20,
                                 }}
                             >
@@ -349,6 +351,27 @@ const SignIn = ({ navigation }: any) => {
                                     .
                                 </Text>
                             </View>
+
+                            <TouchableOpacity
+
+                                accessibilityRole="button"
+
+                                accessibilityLabel="Continue without signing in"
+
+                                onPress={() => { if (isGuest) navigation.goBack(); else continueAsGuest(); }}
+
+                                style={{ alignSelf: 'center', marginTop: 26, paddingVertical: 8, paddingHorizontal: 12 }}
+
+                            >
+
+                                <Text style={[styles.paragraph, { color: colors.textSecondary, textDecorationLine: 'underline' }]}>
+
+                                    {isGuest ? 'Back to browsing' : 'Continue without signing in'}
+
+                                </Text>
+
+                            </TouchableOpacity>
+
 
                             <View
                                 style={{

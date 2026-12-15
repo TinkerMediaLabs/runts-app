@@ -9,7 +9,6 @@ import React, { useState, useEffect } from 'react';
 import { View, TouchableOpacity, Modal, TouchableWithoutFeedback, StyleSheet, ActivityIndicator, Alert, Linking } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -21,6 +20,18 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
+import { savingsPercent } from '@/lib/savings';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
+import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
+import { Analytics } from '@/lib/analytics';
+import { useFreeStory, refreshFreeStory, getFreeStatus } from '@/lib/freeStory';
+import { isSlotOpen, msUntilFree, formatWait } from '@/lib/freeStoryRule';
+
+// The sheet never gets shorter when it has less to show (no story title, one plan, plans still loading).
+const SHEET_MIN_HEIGHT = 480;
 
 // ---------------------------------------------------------------------------
 // Props
@@ -37,10 +48,9 @@ interface Props {
 // ---------------------------------------------------------------------------
 
 const FEATURES = [
-    { icon: 'infinity',    text: 'Unlimited access to all stories' },
-    { icon: 'fire',        text: 'Exclusive and premium genres' },
-    { icon: 'moon',        text: 'Offline listening for pinned stories' },
-    { icon: 'ban',         text: 'No ads' },
+    { icon: 'infinity', text: 'Unlimited access to all stories' },
+    // The mature section is absent from store builds, so the paywall must not sell it.
+    ...(MATURE_CONTENT_ENABLED ? [{ icon: 'fire', text: 'Mature & Erotica Content' }] : []),
 ];
 
 // ---------------------------------------------------------------------------
@@ -49,10 +59,26 @@ const FEATURES = [
 
 export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
     const insets = useSafeAreaInsets();
+    const { gesture, sheetStyle } = useSheetDrag(onClose, visible);
 
     const [offering,         setOffering]         = useState<PurchasesOffering | null>(null);
     const [offeringsLoading, setOfferingsLoading] = useState(true);
     const [purchasing,       setPurchasing]        = useState(false);
+
+    // Free story rule: when their next free story opens. Looked up when the sheet opens, and the wording refreshes every
+    // 30 seconds while it is open (a long wait reads as days, a short one as hours and minutes).
+    const free = useFreeStory();
+    const [, setTick] = useState(0);
+    useEffect(() => {
+        if (!visible) return;
+        refreshFreeStory(true).then(() => {
+            const f = getFreeStatus();
+            Analytics.paywallViewed({ storyTitle, waitDays: f?.enabled ? Math.ceil(msUntilFree(f) / 86_400_000) : undefined });
+        }).catch(() => Analytics.paywallViewed({ storyTitle }));
+        const t = setInterval(() => setTick(n => n + 1), 30_000);
+        return () => clearInterval(t);
+    }, [visible]);
+    const freeWait = free?.enabled && !isSlotOpen(free) ? formatWait(msUntilFree(free)) : null;
 
     useEffect(() => {
         if (!visible) return;
@@ -64,6 +90,8 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
 
     const annualPkg  = offering?.availablePackages.find(p => p.packageType === 'ANNUAL')  ?? null;
     const monthlyPkg = offering?.availablePackages.find(p => p.packageType === 'MONTHLY') ?? null;
+    // Worked out from the store prices (never typed in), so it follows any price change.
+    const savings = savingsPercent(annualPkg?.product.price, monthlyPkg?.product.price);
 
     const handleSubscribe = async (pkg: PurchasesPackage) => {
         setPurchasing(true);
@@ -87,38 +115,43 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
             animationType="slide"
             onRequestClose={onClose}
         >
+          <GestureHandlerRootView style={styles.root}>
             <TouchableWithoutFeedback onPress={onClose} accessibilityRole="button" accessibilityLabel="Close premium offer">
                 <View style={styles.backdrop} />
             </TouchableWithoutFeedback>
 
-            <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]} accessibilityViewIsModal>
+            <Animated.View style={[styles.sheet, { paddingBottom: insets.bottom + 24, minHeight: SHEET_MIN_HEIGHT + insets.bottom }, sheetStyle]} accessibilityViewIsModal>
+              <GestureDetector gesture={gesture}>
+                <View collapsable={false}>
                 {/* Handle */}
                 <View style={styles.handle} />
 
                 {/* Header */}
                 <View style={styles.header}>
                     <View style={styles.lockBadge}>
-                        <FontAwesome5 name="lock" size={iconSize.sm} color={colors.accent} iconStyle="solid" />
+                        <Icon name="lock" size={iconSize.lg} color={colors.accent} />
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={styles.headerText}>
                         <Text style={styles.title}>Premium Story</Text>
                         {storyTitle && (
-                            <Text style={styles.subtitle} numberOfLines={1}>
+                            <Text style={styles.subtitle}>
                                 "{storyTitle}" requires a premium subscription
                             </Text>
                         )}
+                        {freeWait && (
+                            <Text style={styles.freeWait}>Your next free story opens in {freeWait}</Text>
+                        )}
                     </View>
-                    <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-                        <FontAwesome5 name="times" size={iconSize.sm} color="#ffffff99" iconStyle="solid" />
-                    </TouchableOpacity>
                 </View>
+                </View>
+              </GestureDetector>
 
                 {/* Features */}
                 <View style={styles.features}>
                     {FEATURES.map(f => (
                         <View key={f.icon} style={styles.featureRow}>
                             <View style={styles.featureIcon}>
-                                <FontAwesome5 name={f.icon as any} size={iconSize.xs} color={colors.accent} iconStyle="solid" />
+                                <Icon name={f.icon as any} size={iconSize.lg} color={colors.accent} />
                             </View>
                             <Text style={styles.featureText}>{f.text}</Text>
                         </View>
@@ -128,28 +161,31 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
                 {/* Offerings */}
                 {offeringsLoading ? (
                     <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
+                ) : !annualPkg && !monthlyPkg ? (
+                    <Text style={styles.noPlans}>Plans aren't available right now. Please try again later.</Text>
                 ) : (
                     <View style={styles.packages}>
                         {annualPkg && (
                             <TouchableOpacity
-                                style={styles.packagePrimary}
-                                activeOpacity={0.85}
+                                style={styles.package}
+                                activeOpacity={0.7}
                                 onPress={() => handleSubscribe(annualPkg)}
                                 disabled={purchasing}
                                 accessibilityRole="button"
-                                accessibilityLabel={`Subscribe annually, ${annualPkg.product.priceString} per year, best value`}
+                                accessibilityLabel={`Subscribe annually, ${annualPkg.product.priceString} per year${savings > 0 ? `, save ${savings} percent` : ''}`}
                             >
                                 {purchasing ? (
-                                    <ActivityIndicator color={colors.textOnAccent} />
+                                    <ActivityIndicator color={colors.accent} />
                                 ) : (
                                     <>
                                         <View>
-                                            <Text style={styles.packagePrimaryLabel}>Annual</Text>
-                                            <Text style={styles.packagePrimaryNote}>Best value · save ~17%</Text>
+                                            <Text style={styles.packageLabel}>Annual</Text>
+                                            {savings > 0 ? <Text style={styles.packageNote}>Save {savings}% vs monthly</Text> : null}
                                         </View>
-                                        <Text style={styles.packagePrimaryPrice}>
-                                            {annualPkg.product.priceString} / yr
-                                        </Text>
+                                        <View style={styles.packagePriceBlock}>
+                                            <Text style={styles.packagePrice}>{annualPkg.product.priceString}</Text>
+                                            <Text style={styles.packageNote}>per year</Text>
+                                        </View>
                                     </>
                                 )}
                             </TouchableOpacity>
@@ -157,21 +193,26 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
 
                         {monthlyPkg && (
                             <TouchableOpacity
-                                style={styles.packageSecondary}
-                                activeOpacity={0.85}
+                                style={styles.package}
+                                activeOpacity={0.7}
                                 onPress={() => handleSubscribe(monthlyPkg)}
                                 disabled={purchasing}
                                 accessibilityRole="button"
                                 accessibilityLabel={`Subscribe monthly, ${monthlyPkg.product.priceString} per month`}
                             >
-                                <Text style={styles.packageSecondaryText}>
-                                    Monthly · {monthlyPkg.product.priceString} / mo
-                                </Text>
+                                <View>
+                                    <Text style={styles.packageLabel}>Monthly</Text>
+                                </View>
+                                <View style={styles.packagePriceBlock}>
+                                    <Text style={styles.packagePrice}>{monthlyPkg.product.priceString}</Text>
+                                    <Text style={styles.packageNote}>per month</Text>
+                                </View>
                             </TouchableOpacity>
                         )}
                     </View>
                 )}
 
+                <View style={{ flex: 1 }} />
                 <Text style={styles.legalNote}>
                     Subscriptions renew automatically. Cancel anytime in your app store settings.
                 </Text>
@@ -180,7 +221,8 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
                     <Text style={styles.legalNote}>  ·  </Text>
                     <Text accessibilityRole="link" style={styles.legalLink} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
                 </View>
-            </View>
+            </Animated.View>
+          </GestureHandlerRootView>
         </Modal>
     );
 }
@@ -190,6 +232,7 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
 // ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
+    root: { flex: 1 },
     backdrop: {
         ...StyleSheet.absoluteFillObject,
         backgroundColor: 'rgba(0,0,0,0.6)',
@@ -212,60 +255,73 @@ const styles = StyleSheet.create({
         width:           36,
         height:          4,
         borderRadius:    2,
-        backgroundColor: '#ffffff30',
+        backgroundColor: colors.white30,
         alignSelf:       'center',
         marginBottom:    20,
     },
 
     // ── Header ────────────────────────────────────────────────────────────────
     header: {
-        flexDirection: 'row',
-        alignItems:    'center',
-        gap:           12,
-        marginBottom:  20,
+        alignItems:   'center',
+        gap:          8,
+        marginBottom: 24,
+    },
+    headerText: {
+        alignItems: 'center',
     },
     lockBadge: {
-        width:           36,
-        height:          36,
-        borderRadius:    radius.md,
-        backgroundColor: 'rgba(0,255,255,0.1)',
-        borderWidth:     1,
-        borderColor:     'rgba(0,255,255,0.2)',
-        justifyContent:  'center',
-        alignItems:      'center',
+        width:          32,
+        height:         32,
+        justifyContent: 'center',
+        alignItems:     'center',
     },
     title: {
-        fontSize:   fontSizes.body,
+        fontSize:   fontSizes.subtitle,
         fontWeight: '700',
         color:      colors.textPrimary,
     },
     subtitle: {
-        fontSize: fontSizes.caption,
+        textAlign: 'center',
+        fontSize: fontSizes.body,
         color:    colors.textSecondary,
         marginTop: 2,
     },
 
+    freeWait: {
+        textAlign: 'center',
+        fontSize:  fontSizes.body,
+        color:     colors.accent,
+        marginTop: 6,
+    },
+
     // ── Features ──────────────────────────────────────────────────────────────
     features: {
-        gap:          8,
-        marginBottom: 20,
+        flexDirection: 'row',
+        gap:           16,
+        marginBottom:  24,
     },
     featureRow: {
-        flexDirection: 'row',
-        alignItems:    'center',
-        gap:           10,
+        flex:       1,
+        alignItems: 'center',
+        gap:        8,
     },
     featureIcon: {
-        width:           24,
-        height:          24,
-        borderRadius:    6,
-        backgroundColor: 'rgba(0,255,255,0.07)',
-        justifyContent:  'center',
-        alignItems:      'center',
+        width:          32,
+        height:         32,
+        justifyContent: 'center',
+        alignItems:     'center',
     },
     featureText: {
+        textAlign: 'center',
         fontSize: fontSizes.small,
         color:    colors.textStrong,
+    },
+
+    noPlans: {
+        fontSize:     fontSizes.small,
+        color:        colors.textSecondary,
+        textAlign:    'center',
+        marginVertical: 20,
     },
 
     // ── Packages ──────────────────────────────────────────────────────────────
@@ -273,42 +329,35 @@ const styles = StyleSheet.create({
         gap:          10,
         marginBottom: 12,
     },
-    packagePrimary: {
-        backgroundColor: colors.accent,
-        borderRadius:    radius.lg,
-        paddingVertical: 14,
+    // Both plans share one style: a thin cyan outline, no fill. Label (and a note) on the left, price over "per ..." on the right.
+    package: {
+        borderWidth:       1,
+        borderColor:       colors.accent,
+        borderRadius:      radius.lg,
+        paddingVertical:   14,
         paddingHorizontal: 20,
-        flexDirection:   'row',
-        justifyContent:  'space-between',
-        alignItems:      'center',
-        minHeight:       52,
+        flexDirection:     'row',
+        justifyContent:    'space-between',
+        alignItems:        'center',
+        minHeight:         68,
     },
-    packagePrimaryLabel: {
+    packageLabel: {
         fontSize:   fontSizes.body,
         fontWeight: '700',
-        color:      colors.textOnAccent,
+        color:      colors.textPrimary,
     },
-    packagePrimaryNote: {
-        fontSize: fontSizes.caption,
-        color:    'rgba(0,0,0,0.6)',
+    packageNote: {
+        fontSize:  fontSizes.caption,
+        color:     colors.textSecondary,
         marginTop: 2,
     },
-    packagePrimaryPrice: {
+    packagePriceBlock: {
+        alignItems: 'flex-end',
+    },
+    packagePrice: {
         fontSize:   fontSizes.body,
         fontWeight: '700',
-        color:      colors.textOnAccent,
-    },
-    packageSecondary: {
-        borderWidth:  1,
-        borderColor:  colors.border,
-        borderRadius: radius.lg,
-        paddingVertical: 12,
-        alignItems:   'center',
-    },
-    packageSecondaryText: {
-        fontSize:   fontSizes.small,
-        color:      colors.textSecondary,
-        fontWeight: '500',
+        color:      colors.textPrimary,
     },
 
     // ── Legal ─────────────────────────────────────────────────────────────────

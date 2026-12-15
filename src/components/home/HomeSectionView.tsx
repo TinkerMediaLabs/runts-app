@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { radius } from '@/theme/tokens';
+import { View, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Text } from '@/components/common/AppText';
@@ -12,25 +13,36 @@ import HorizontalList from '../story/HorizontalList';
 import ContinueListening from '../story/ContinueListening';
 import BecauseYouFinished from '../story/BecauseYouFinished';
 import TagRow from '../story/TagRow';
+import PickOfDayCard from '../story/PickOfDayCard';
+import { pickIndexForDay, pickCardHeight } from '../../lib/pickOfDay';
 
 import { useForYouStories } from '../../hooks/queries/useForYouStories';
 import { useEnrichedStories } from '../../hooks/queries/useEnrichedStories';
 import { useStories } from '../../hooks/queries/useStories';
 import { useStoriesByIds } from '../../hooks/queries/useStoriesByIds';
 import { useTasteProfile } from '../../hooks/queries/useTasteProfile';
+import { usePickedForToday } from '../../hooks/queries/usePickedForToday';
+import { usePickerMoods, usePickerLengths } from '../../hooks/queries/usePickerOptions';
+import { useTodayChoice, openMoodSheet } from '../../lib/todayChoice';
+import { pickedTitle, describeChoice, isEmptyChoice } from '../../lib/moodPicks';
+import { useFollowedTagIds, useNewInFollowedGenres } from '../../hooks/queries/useFollowedFeed';
 import { useTrendingSection } from '../../hooks/queries/useTrending';
 import { useAuthorNewest } from '../../hooks/queries/useAuthorNewest';
 import { useAuthor } from '../../hooks/queries/useAuthors';
 import { useAuthorImage } from '../../hooks/queries/useAuthorImage';
 import { usePrimaryTags } from '../../hooks/queries/useTags';
+import { useTagNames } from '../../hooks/queries/useTagNames';
+import { reasonText } from '../../lib/mixStories';
+import { isRecentlyPublished } from '../../lib/storyDisplay';
 import { Analytics } from '../../lib/analytics';
 import { StorySourceContext } from '../../hooks/useStorySource';
 import type { HomeSectionRow } from '../../lib/homeLayout';
 import useTypography from '../../theme/typography';
 import { spacing } from '../../theme/spacing';
 import { colors } from '@/theme/colors';
-import { fontSizes } from '@/theme/tokens';
+import { fontSizes, layout } from '@/theme/tokens';
 import SectionTitle from '@/components/common/SectionTitle';
+import { TILE_BG } from '@/theme/tileColors';
 
 type Props = { section: HomeSectionRow; index: number };
 
@@ -64,12 +76,21 @@ const ForYouSection = ({ section, index }: Props) => {
   // Wait for the listening profile so the carousel does not rebuild itself a moment after it appears; if it
   // cannot be read (offline), carry on with the picked genres alone.
   const { data: tasteData, isLoading: tasteLoading } = useTasteProfile(preferred);
+  const { data: followedTags, isLoading: followedLoading } = useFollowedTagIds();
+  const followedTagIds = useMemo(() => (followedTags ?? []).map(t => t.id), [followedTags]);
   const { data, isPending } = useForYouStories(preferred, section.limit ?? 8, {
     learnedTagIds: tasteData?.learnedTagIds ?? [],
     listenedIds: tasteData?.listenedIds ?? [],
-    ready: !tasteLoading,
+    ready: !tasteLoading && !followedLoading,
+    followedTagIds,
   });
-  const { stories, tagMap } = useEnrichedStories(data);
+  const { stories: enriched, tagMap } = useEnrichedStories(data);
+  // The one-line reason on each card ("Because you like Mystery"). Names come from the same cached tag lookups.
+  const { data: reasonNames = {} } = useTagNames(enriched.map((s: any) => s.reason?.tagId));
+  const stories = useMemo(() => enriched.map((s: any) => ({
+    ...s,
+    reasonLabel: reasonText(s.reason, s.reason?.tagId ? (reasonNames as any)[s.reason.tagId] : undefined, isRecentlyPublished(s.publishedAt)),
+  })), [enriched, reasonNames]);
   useSettleWhen(!isPending);
   if (stories.length === 0) return null;
   return (
@@ -110,6 +131,37 @@ export const HandPickedSection = ({ section, index }: Props) => {
   const { stories } = useStoriesByIds(ids);
   useSettleAfter(1200);
   return <StoryRow title={section.title || 'Hand-picked'} stories={stories} index={index} />;
+};
+
+// One story on a full-width card. The CMS can queue several (one shows per day, rotating); with none queued, today's
+// top trending story is used. Shows nothing, and keeps no space, when there is no story to show.
+const PickOfDaySection = ({ section, index }: Props) => {
+  const { width } = useWindowDimensions();
+  const queued = useMemo(() => (section.storyIds ?? []).filter(Boolean) as string[], [section.storyIds]);
+  const todaysId = useMemo(() => (queued.length ? [queued[pickIndexForDay(queued.length)]] : []), [queued]);
+  const queuedQ = useStoriesByIds(todaysId);
+  const trendingQ = useTrendingSection(7, 1);
+  const source = queued.length ? queuedQ.stories : (trendingQ.data ?? []);
+  const loading = queued.length ? queuedQ.isLoading : trendingQ.isLoading;
+  const { stories } = useEnrichedStories(source.slice(0, 1));
+  useSettleWhen(!loading);
+  if (!stories.length) {
+    return loading ? <View style={{ height: pickCardHeight(width - spacing.margin * 2, layout.tileWidth, layout.tileHeight) }} /> : null;
+  }
+  return (
+    <Reveal index={index}>
+      <SectionTitle text={section.title || 'Pick of the Day'} />
+      <PickOfDayCard story={stories[0]} />
+    </Reveal>
+  );
+};
+
+// The newest stories from the genres the listener follows. Nothing is shown (and no space is kept) for guests or
+// listeners who follow nothing yet.
+const FollowedGenresSection = ({ section, index }: Props) => {
+  const { stories, isLoading } = useNewInFollowedGenres(section.limit ?? 12);
+  useSettleWhen(!isLoading);
+  return <StoryRow title={section.title || 'New in genres you follow'} stories={stories} index={index} />;
 };
 
 const TrendingSection = ({ section, index }: Props) => {
@@ -155,12 +207,56 @@ export const FeaturedAuthorSection = ({ section, index }: Props) => {
   );
 };
 
+// Today's mood choice as a row of stories. Shows nothing until a choice has been made today.
+const PickedTodaySection = ({ section, index }: Props) => {
+  const { profile } = useApp();
+  const { choice: stored, loaded } = useTodayChoice();
+  // While the daily sheet is not built yet, a development build tests this row with the taste saved on "Your taste".
+  const choice = useMemo(() => {
+    if (stored) return stored;
+    if (!__DEV__) return null;
+    const moodIds = profile?.preferredMoodTagIds ?? [];
+    const lengthKeys = profile?.preferredLengths ?? [];
+    return moodIds.length || lengthKeys.length ? { moodIds, genreIds: [], lengthKeys } : null;
+  }, [stored, profile?.preferredMoodTagIds, profile?.preferredLengths]);
+  const { data: moods } = usePickerMoods();
+  const { data: lengths, isLoading: lengthsLoading } = usePickerLengths();
+  const { data: tasteData, isLoading: tasteLoading } = useTasteProfile(profile?.preferredTagIds ?? []);
+  const { data, isPending } = usePickedForToday(choice, lengths ?? [], tasteData?.listenedIds ?? [], section.limit ?? 10, !tasteLoading && !lengthsLoading);
+  const { data: genres } = usePrimaryTags();
+  useSettleWhen(loaded && (!choice || isEmptyChoice(choice) || !isPending));
+  if (!choice) return null;
+  const skipped = isEmptyChoice(choice);
+  const names = (moods ?? []).filter((m: any) => choice.moodIds.includes(m.id)).map((m: any) => m.name);
+  const summary = skipped ? '' : describeChoice(choice, moods ?? [], genres ?? [], lengths ?? []);
+  const hasStories = !!data && data.stories.length > 0;
+  return (
+    <>
+      <Reveal index={index}>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={openMoodSheet}
+          style={styles.todayChip}
+          accessibilityRole="button"
+          accessibilityLabel={skipped ? "Pick today's mood" : `Today: ${summary}. Change`}
+        >
+          <Text style={styles.todayText} numberOfLines={1}>
+            {skipped ? "What are you in the mood for today?" : `Today: ${summary}`}
+          </Text>
+          <Text style={styles.todayChange}>{skipped ? 'Choose' : 'Change'}</Text>
+        </TouchableOpacity>
+      </Reveal>
+      {hasStories && <StoryRow title={section.title || pickedTitle(data!.level, names)} stories={data!.stories} index={index} />}
+    </>
+  );
+};
+
 const SectionContent = ({ section, index }: Props) => {
   const reveal = Math.min(index + 1, 6);
   switch (section.type) {
     case 'forYou':            return <ForYouSection section={section} index={reveal} />;
     case 'continueListening': return (
-      <TimedReveal index={reveal} style={{ paddingVertical: 10 }}>
+      <TimedReveal index={reveal}>
         <ContinueListening />
       </TimedReveal>
     );
@@ -170,6 +266,9 @@ const SectionContent = ({ section, index }: Props) => {
     case 'featuredAuthor':    return <FeaturedAuthorSection section={section} index={reveal} />;
     case 'handPicked':        return <HandPickedSection section={section} index={reveal} />;
     case 'trending':          return <TrendingSection section={section} index={reveal} />;
+    case 'pickedToday':       return <PickedTodaySection section={section} index={reveal} />;
+    case 'followedGenres':    return <FollowedGenresSection section={section} index={reveal} />;
+    case 'pickOfDay':         return <PickOfDaySection section={section} index={reveal} />;
     default:                  return null;
   }
 };
@@ -220,6 +319,9 @@ const HomeSectionView = ({ section, index, visible, onSettled }: Props & { visib
 export default HomeSectionView;
 
 const styles = StyleSheet.create({
+  todayChip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginTop: layout.titlePadTop + 10, marginBottom: 8, paddingVertical: 10, paddingHorizontal: 14, minHeight: 44, borderRadius: radius.pill, backgroundColor: TILE_BG },
+  todayText: { flex: 1, color: colors.textPrimary, fontSize: fontSizes.small, marginRight: 12 },
+  todayChange: { color: colors.accent, fontSize: fontSizes.small, fontWeight: '700' },
   hidden: { position: 'absolute', left: 0, right: 0, opacity: 0 },
   authorHeader: {
     flexDirection: 'row', alignItems: 'center',
@@ -229,7 +331,7 @@ const styles = StyleSheet.create({
     marginTop: 28, marginBottom: 20, paddingTop: 24,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border,
   },
-  authorPhoto: { width: 64, height: 64, borderRadius: 32 },
+  authorPhoto: { width: 64, height: 64, borderRadius: radius.pill },
   authorLabel: { fontSize: fontSizes.caption, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6 },
   authorBlurb: { fontSize: fontSizes.small, color: colors.textStrong, marginTop: 2 },
 });

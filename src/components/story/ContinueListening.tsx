@@ -10,7 +10,7 @@ import Animated, {
     Easing,
 } from 'react-native-reanimated';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
+import Icon from '@/components/common/Icon';
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../../amplify/data/resource';
 
@@ -26,6 +26,9 @@ import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
 import SectionTitle from '@/components/common/SectionTitle';
+import { fmtTimeLeft } from '../../lib/storyDisplay';
+import { useNavigation } from '@react-navigation/native';
+import { TILE_BG } from '@/theme/tileColors';
 const client = generateClient<Schema>();
 
 // ---------------------------------------------------------------------------
@@ -98,6 +101,7 @@ const ProgressCard = ({
         url: story.audioUri ?? '',
         artwork: displayImageUri,
         artist: authorName,
+        isPremium: story.isPremium,
     });
 
     return (
@@ -117,11 +121,11 @@ const ProgressCard = ({
                     </Text>
 
                     <View style={styles.authorRow}>
-                        <FontAwesome5
-                            name="book-open"
+                        <Icon
+                            name="book-open" weight="fill"
                             size={iconSize.xs}
                             color={colors.textSecondary}
-                            iconStyle="solid"
+                           
                         />
                         <Text style={styles.author} numberOfLines={1}>
                             {authorName}
@@ -129,7 +133,7 @@ const ProgressCard = ({
                     </View>
 
                     <Text style={styles.timeLeft}>
-                        {minsLeft} min left · {percent}%
+                        {fmtTimeLeft(secsLeft)} · {percent}%
                     </Text>
                 </View>
 
@@ -149,6 +153,7 @@ const ContinueListening = () => {
 
     const { data: inProgressStories, isLoading } = useInProgressStories(MAX_CARDS);
     const [activeIndex, setActiveIndex] = useState(0);
+    const navigation = useNavigation<any>();
 
     const recentStories = useMemo(() => {
         return (inProgressStories ?? []).slice(0, MAX_CARDS);
@@ -165,7 +170,7 @@ const ContinueListening = () => {
 
     return (
         <View style={styles.container}>
-            <SectionTitle text="Continue Listening" />
+            <SectionTitle text="Continue Listening" actionLabel="See all" onAction={() => navigation.navigate('InProgressScreen')} />
 
             <FlatList
                 data={recentStories}
@@ -210,8 +215,7 @@ const ContinueListening = () => {
 
 const styles = StyleSheet.create({
     container: {
-        marginTop: 8,
-        marginBottom: 8,
+        marginBottom: 0,
     },
     listContent: {
         paddingHorizontal: spacing.margin,
@@ -220,7 +224,7 @@ const styles = StyleSheet.create({
     card: {
         width: CARD_WIDTH,
         flexDirection: 'row',
-        backgroundColor: colors.surface2,
+        backgroundColor: TILE_BG,
         borderRadius: radius.lg,
         borderWidth: 1,
         borderColor: colors.border,
@@ -228,7 +232,7 @@ const styles = StyleSheet.create({
     },
     artwork: {
         width: 90,
-        height: 90,
+        alignSelf: 'stretch',
         backgroundColor: colors.surface3,
     },
     info: {
@@ -261,6 +265,7 @@ const styles = StyleSheet.create({
         color: colors.textSecondary,
     },
     progressTrack: {
+        marginTop: 4,
         height: 2,
         backgroundColor: colors.surface3,
         borderRadius: 1,
@@ -276,7 +281,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
         gap: 5,
-        marginTop: 10,
+        marginTop: 6,
     },
     dot: {
         width: 5,

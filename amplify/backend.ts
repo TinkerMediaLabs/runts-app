@@ -18,10 +18,18 @@ import { trendingSnapshot } from './functions/trending-snapshot/resource';
 import { tagInsights } from './functions/tag-insights/resource';
 import { dataHealth } from './functions/data-health/resource';
 import { deleteAccount } from './functions/delete-account/resource';
+import { claimFreePremium } from './functions/claim-free-premium/resource';
 import { audioLinks } from './functions/audio-links/resource';
+import { freeStory } from './functions/free-story/resource';
+import { listenReport } from './functions/listen-report/resource';
+import { poolAggregator } from './functions/pool-aggregator/resource';
+import { creatorPool } from './functions/creator-pool/resource';
+import { creatorAdmin } from './functions/creator-admin/resource';
+import { creatorPortal } from './functions/creator-portal/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
+import { sharePreview } from './functions/share-preview/resource';
 import { appleVerifyChallenge } from './functions/apple-auth/verify-challenge/resource';
 import { applePreSignUp } from './functions/apple-auth/pre-signup/resource';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
@@ -32,10 +40,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
 import { StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as sns from 'aws-cdk-lib/aws-sns';
+import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
 import { Duration, RemovalPolicy, Stack } from 'aws-cdk-lib';
@@ -60,7 +70,15 @@ const backend = defineBackend({
   tagInsights,
   dataHealth,
   deleteAccount,
+  claimFreePremium,
   audioLinks,
+  freeStory,
+  listenReport,
+  poolAggregator,
+  creatorPool,
+  creatorAdmin,
+  creatorPortal,
+  sharePreview,
   commentWrite,
   carProgress,
   carPass,
@@ -80,6 +98,7 @@ const storyStatsTable = backend.data.resources.tables['StoryStats'];
 const userTable        = backend.data.resources.tables['User'];
 const storyNarratorTable = backend.data.resources.tables['StoryNarrator'];
 const followTable      = backend.data.resources.tables['UserFollowedAuthor'];
+const narratorFollowTable = backend.data.resources.tables['UserFollowedNarrator'];
 const listenBufferTable = backend.data.resources.tables['StoryListenBuffer'];
 const listenDedupeTable = backend.data.resources.tables['ListenDedupe'];
 const eroticPinTable    = backend.data.resources.tables['EroticPin'];
@@ -127,6 +146,38 @@ const audioCdn = new cloudfront.Distribution(cdnStack, 'AudioCdn', {
 const audioLinksFn = backend.audioLinks.resources.lambda as lambda.Function;
 audioLinksFn.addEnvironment('AUDIO_CDN_DOMAIN', audioCdn.distributionDomainName);
 audioLinksFn.addEnvironment('AUDIO_KEY_PAIR_ID', audioPublicKey.publicKeyId);
+audioLinksFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+audioLinksFn.addEnvironment('TAG_TABLE_NAME', backend.data.resources.tables['Tag'].tableName);
+backend.data.resources.tables['Tag'].grantReadData(audioLinksFn);
+// Reading an index needs its own permission, which the table grant above does not include for these tables.
+// Guests: the erotic-story index and the erotic half of the tag name index (see audio-links/handler.ts).
+audioLinksFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [
+    `${storyTable.tableArn}/index/byEroticAndPublishedAt`,
+    `${backend.data.resources.tables['Tag'].tableArn}/index/byName`,
+  ],
+}));
+storyTable.grantReadData(audioLinksFn);   // guests: look up the stories they ask about
+const premiumAudioTable = backend.data.resources.tables['PremiumAudio'];
+audioLinksFn.addEnvironment('PREMIUM_AUDIO_TABLE_NAME', premiumAudioTable.tableName);
+premiumAudioTable.grantReadData(audioLinksFn);   // signed-in listeners: which requested audio is premium
+
+// ── share-preview ─────────────────────────────────────────────────────────
+// The public page behind a shared story link: title, author and cover as link-preview tags, plus "Open in Runts".
+// The website forwards tinkermedia.net/runts/story/* to this address (published as custom.sharePreviewUrl). It reads
+// only live, non-erotic stories (see share-preview/preview.ts) and signs a short-lived cover link with the audio CDN key.
+const sharePreviewFn = backend.sharePreview.resources.lambda as lambda.Function;
+sharePreviewFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+sharePreviewFn.addEnvironment('AUTHOR_TABLE_NAME', backend.data.resources.tables['Author'].tableName);
+sharePreviewFn.addEnvironment('AUDIO_CDN_DOMAIN', audioCdn.distributionDomainName);
+sharePreviewFn.addEnvironment('AUDIO_KEY_PAIR_ID', audioPublicKey.publicKeyId);
+storyTable.grantReadData(sharePreviewFn);
+backend.data.resources.tables['Author'].grantReadData(sharePreviewFn);
+sharePreviewFn.addEnvironment('NARRATOR_TABLE_NAME', backend.data.resources.tables['Narrator'].tableName);
+backend.data.resources.tables['Narrator'].grantReadData(sharePreviewFn);
+const sharePreviewUrl = sharePreviewFn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
+backend.addOutput({ custom: { sharePreviewUrl: sharePreviewUrl.url } });
 
 // ── comment-write ─────────────────────────────────────────────────────────
 // The only writer of comments (postComment / editComment). Reads stories and users, and reads and writes comments.
@@ -156,6 +207,15 @@ carProgressFn.addEnvironment('PINNED_TABLE_NAME', carPinnedTable.tableName);
 carProgressFn.addEnvironment('FINISHED_TABLE_NAME', carFinishedTable.tableName);
 carProgressFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
 carProgressFn.addEnvironment('USER_TABLE_NAME', userTable.tableName);
+// The car's listening goes into the listening record through the same code as the phone (specs section 87).
+const carListenStateTable = backend.data.resources.tables['CarListenState'];
+carProgressFn.addEnvironment('LISTEN_MONTH_TABLE_NAME', backend.data.resources.tables['ListenMonth'].tableName);
+carProgressFn.addEnvironment('LISTEN_DAY_TABLE_NAME', backend.data.resources.tables['ListenDay'].tableName);
+carProgressFn.addEnvironment('CAR_LISTEN_STATE_TABLE_NAME', carListenStateTable.tableName);
+backend.data.resources.tables['ListenMonth'].grantReadWriteData(carProgressFn);
+backend.data.resources.tables['ListenDay'].grantReadWriteData(carProgressFn);
+carListenStateTable.grantReadWriteData(carProgressFn);
+backend.data.resources.cfnResources.amplifyDynamoDbTables['CarListenState'].timeToLiveAttribute = { attributeName: 'expiresAt', enabled: true };
 carInProgressTable.grantReadWriteData(carProgressFn);
 carPinnedTable.grantReadWriteData(carProgressFn);
 carFinishedTable.grantReadWriteData(carProgressFn);
@@ -223,7 +283,7 @@ tagInsightsFn.addEnvironment('STORYTAG_TABLE_NAME', storyTagTable.tableName);
 tagInsightsFn.addEnvironment('TAG_TABLE_NAME', tagTable.tableName);
 tagInsightsFn.addEnvironment('TAG_INSIGHT_TABLE_NAME', tagInsightTable.tableName);
 storyTagTable.grantReadData(tagInsightsFn);
-tagTable.grantReadData(tagInsightsFn);
+tagTable.grantReadWriteData(tagInsightsFn);   // writes Tag.latestStoryAt (only when it changes)
 tagInsightTable.grantReadWriteData(tagInsightsFn);
 // Scanning the live-links index needs the index grant spelled out (see trending-snapshot above).
 tagInsightsFn.addToRolePolicy(new iam.PolicyStatement({
@@ -310,17 +370,30 @@ followCountAggregatorFn.addEventSource(new DynamoEventSource(followTable, {
   bisectBatchOnError: true,
   onFailure,
 }));
+// Narrator follows count into User.followedNarratorCount through the same Lambda.
+followCountAggregatorFn.addEnvironment('NARRATOR_FOLLOW_TABLE_NAME', narratorFollowTable.tableName);
+narratorFollowTable.grantStreamRead(followCountAggregatorFn);
+followCountAggregatorFn.addEventSource(new DynamoEventSource(narratorFollowTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 10,
+  retryAttempts: 2,
+  bisectBatchOnError: true,
+  onFailure,
+}));
 
 // ── tag-index-sync ────────────────────────────────────────────────────────
 const tagIndexSyncFn = backend.tagIndexSync.resources.lambda as lambda.Function;
 tagIndexSyncFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
 tagIndexSyncFn.addEnvironment('STORYTAG_TABLE_NAME', storyTagTable.tableName);
+tagIndexSyncFn.addEnvironment('PREMIUM_AUDIO_TABLE_NAME', premiumAudioTable.tableName);
+premiumAudioTable.grantWriteData(tagIndexSyncFn);
 tagIndexSyncFn.addEnvironment('STORYNARRATOR_TABLE_NAME', storyNarratorTable.tableName);
 storyNarratorTable.grantReadWriteData(tagIndexSyncFn);
 storyTable.grantReadWriteData(tagIndexSyncFn);
 storyTagTable.grantReadWriteData(tagIndexSyncFn);
 storyTable.grantStreamRead(tagIndexSyncFn);
 storyTagTable.grantStreamRead(tagIndexSyncFn);
+storyNarratorTable.grantStreamRead(tagIndexSyncFn);
 tagIndexSyncFn.addEventSource(new DynamoEventSource(storyTable, {
   startingPosition: StartingPosition.LATEST,
   batchSize: 10,
@@ -329,6 +402,13 @@ tagIndexSyncFn.addEventSource(new DynamoEventSource(storyTable, {
   onFailure,
 }));
 tagIndexSyncFn.addEventSource(new DynamoEventSource(storyTagTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 10,
+  retryAttempts: 2,
+  bisectBatchOnError: true,
+  onFailure,
+}));
+tagIndexSyncFn.addEventSource(new DynamoEventSource(storyNarratorTable, {
   startingPosition: StartingPosition.LATEST,
   batchSize: 10,
   retryAttempts: 2,
@@ -359,6 +439,166 @@ deleteAccountFn.addToRolePolicy(new iam.PolicyStatement({
   resources: [backend.auth.resources.userPool.userPoolArn],
 }));
 
+// ── claim-free-premium ────────────────────────────────────────────────────
+// Records the claim (conditional write, once per person), reads the offer's end date, then grants Premium
+// through RevenueCat's API (secret REVENUECAT_SECRET_KEY).
+const claimPremiumFn = backend.claimFreePremium.resources.lambda as lambda.Function;
+const premiumClaimTable = backend.data.resources.tables['PremiumClaim'];
+const appSettingTable = backend.data.resources.tables['AppSetting'];
+claimPremiumFn.addEnvironment('CLAIM_TABLE_NAME', premiumClaimTable.tableName);
+claimPremiumFn.addEnvironment('SETTING_TABLE_NAME', appSettingTable.tableName);
+premiumClaimTable.grantReadWriteData(claimPremiumFn);
+appSettingTable.grantReadData(claimPremiumFn);
+
+// ── free story ────────────────────────────────────────────────────────────
+// Every story is Premium except each person's one free story (see functions/free-story). audio-links starts it
+// (when they press play) and the free-story function reports, finishes and releases it. Both read the CMS settings
+// 'freeStoryMode' and 'freeStoryIntervalDays'.
+const freeStoryTable = backend.data.resources.tables['FreeStory'];
+const freeStoryFn = backend.freeStory.resources.lambda as lambda.Function;
+const settingTableForFree = backend.data.resources.tables['AppSetting'];
+freeStoryFn.addEnvironment('FREE_STORY_TABLE_NAME', freeStoryTable.tableName);
+freeStoryFn.addEnvironment('SETTING_TABLE_NAME', settingTableForFree.tableName);
+freeStoryTable.grantReadWriteData(freeStoryFn);
+settingTableForFree.grantReadData(freeStoryFn);
+audioLinksFn.addEnvironment('FREE_STORY_TABLE_NAME', freeStoryTable.tableName);
+audioLinksFn.addEnvironment('SETTING_TABLE_NAME', settingTableForFree.tableName);
+freeStoryTable.grantReadWriteData(audioLinksFn);
+settingTableForFree.grantReadData(audioLinksFn);
+
+// ── listening record (Creator Pool) ───────────────────────────────────────
+// The app reports listening through the reportListening mutation (functions/listen-report, specs 85.1). ListenMonth holds one
+// row per person, story and month; ListenDay is the per-person daily budget and expires by itself (TTL attribute `expiresAt`).
+const listenRecordMonthTable = backend.data.resources.tables['ListenMonth'];
+const listenRecordDayTable = backend.data.resources.tables['ListenDay'];
+const listenReportFn = backend.listenReport.resources.lambda as lambda.Function;
+listenReportFn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
+listenReportFn.addEnvironment('LISTEN_DAY_TABLE_NAME', listenRecordDayTable.tableName);
+listenReportFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+listenRecordMonthTable.grantReadWriteData(listenReportFn);
+listenRecordDayTable.grantReadWriteData(listenReportFn);
+storyTable.grantReadData(listenReportFn);
+backend.data.resources.cfnResources.amplifyDynamoDbTables['ListenDay'].timeToLiveAttribute = {
+  attributeName: 'expiresAt',
+  enabled: true,
+};
+// Raw listener rows expire by themselves about 14 months after their month (see listen-report/core.ts monthExpiry).
+backend.data.resources.cfnResources.amplifyDynamoDbTables['ListenMonth'].timeToLiveAttribute = {
+  attributeName: 'expiresAt',
+  enabled: true,
+};
+
+// ── pool-aggregator: Creator Pool running totals (specs section 86) ───────
+// Folds the ListenMonth stream into StoryPoolMonth, exactly once per batch (PoolApplied markers, which expire by TTL).
+const poolMonthTable = backend.data.resources.tables['StoryPoolMonth'];
+const poolAppliedTable = backend.data.resources.tables['PoolApplied'];
+const poolAggregatorFn = backend.poolAggregator.resources.lambda as lambda.Function;
+poolAggregatorFn.addEnvironment('POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+poolAggregatorFn.addEnvironment('POOL_APPLIED_TABLE_NAME', poolAppliedTable.tableName);
+poolAggregatorFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+poolMonthTable.grantReadWriteData(poolAggregatorFn);
+poolAppliedTable.grantReadWriteData(poolAggregatorFn);
+storyTable.grantReadData(poolAggregatorFn);
+listenRecordMonthTable.grantStreamRead(poolAggregatorFn);
+poolAggregatorFn.addEventSource(new DynamoEventSource(listenRecordMonthTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 100,
+  maxBatchingWindow: Duration.seconds(60),
+  retryAttempts: 3,
+  bisectBatchOnError: true,
+  onFailure,
+}));
+backend.data.resources.cfnResources.amplifyDynamoDbTables['PoolApplied'].timeToLiveAttribute = {
+  attributeName: 'expiresAt',
+  enabled: true,
+};
+
+// ── creator-pool: the monthly draft and its approval (admins only, specs section 86) ──
+const creatorPoolFn = backend.creatorPool.resources.lambda as lambda.Function;
+const payeeTable = backend.data.resources.tables['CreatorPayee'];
+const poolRunTable = backend.data.resources.tables['PoolRun'];
+const poolLineTable = backend.data.resources.tables['PoolStoryLine'];
+const poolStatementTable = backend.data.resources.tables['PoolStatement'];
+const payoutTable = backend.data.resources.tables['Payout'];
+creatorPoolFn.addEnvironment('STORY_POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+creatorPoolFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorPoolFn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
+creatorPoolFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+creatorPoolFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
+creatorPoolFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
+creatorPoolFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+creatorPoolFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
+poolMonthTable.grantReadData(creatorPoolFn);
+listenRecordMonthTable.grantReadData(creatorPoolFn);      // the audit scans the raw listening rows (read only)
+storyTable.grantReadData(creatorPoolFn);
+payeeTable.grantReadData(creatorPoolFn);
+poolRunTable.grantReadWriteData(creatorPoolFn);
+poolLineTable.grantReadWriteData(creatorPoolFn);
+poolStatementTable.grantReadWriteData(creatorPoolFn);
+payoutTable.grantReadData(creatorPoolFn);                 // payouts are recorded, voided and read, never deleted
+creatorPoolFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:PutItem', 'dynamodb:UpdateItem'], resources: [payoutTable.tableArn] }));
+// The run reads and clears rows through the byMonth indexes. Granting a table does not cover its indexes, so say so explicitly.
+creatorPoolFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [poolMonthTable.tableArn, poolLineTable.tableArn, poolStatementTable.tableArn].map(arn => `${arn}/index/*`),
+}));
+
+// ── creator portal (specs section 88) ──
+// The "creator" group: people who may open the creator portal. Created here so every environment has it. (The "admin" group is
+// managed separately.) A creator can call only the creatorPortal query; the function reads only their own payee's rows.
+new cognito.CfnUserPoolGroup(backend.auth.stack, 'CreatorGroup', {
+  userPoolId: backend.auth.resources.userPool.userPoolId,
+  groupName: 'creator',
+  description: 'Creators who can open the creator portal and see their own earnings',
+});
+
+// Every email Cognito sends (sign-up and reset codes, creator invitations) comes from "Runts <noreply@runts.app>" through Amazon SES.
+// The runts.app DOMAIN is verified in SES in us-east-2 (DKIM records in Route 53) and the account has production sending access.
+// Amplify's `senders.email` setting looks for an SES identity named exactly like the address, so the domain identity is set here directly.
+backend.auth.resources.cfnResources.cfnUserPool.emailConfiguration = {
+  emailSendingAccount: 'DEVELOPER',
+  from: 'Runts <noreply@runts.app>',
+  sourceArn: backend.auth.stack.formatArn({ service: 'ses', resource: 'identity', resourceName: 'runts.app', region: 'us-east-2' }),
+};
+const creatorLoginTable = backend.data.resources.tables['CreatorLogin'];
+const payeeStoryTable = backend.data.resources.tables['PayeeStory'];
+
+// creator-admin: invite a creator (a Cognito login linked to a payee) and set who is paid for a story. Admins only.
+const creatorAdminFn = backend.creatorAdmin.resources.lambda as lambda.Function;
+creatorAdminFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorAdminFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+creatorAdminFn.addEnvironment('PAYEE_STORY_TABLE_NAME', payeeStoryTable.tableName);
+creatorAdminFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
+creatorAdminFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
+payeeTable.grantReadWriteData(creatorAdminFn);
+payeeStoryTable.grantReadWriteData(creatorAdminFn);
+creatorLoginTable.grantReadWriteData(creatorAdminFn);
+// Only the two story fields it needs, not the whole table.
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:GetItem', 'dynamodb:UpdateItem'], resources: [storyTable.tableArn] }));
+// Table grants do not cover indexes: the login lookup by payee goes through the byPayee index.
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${creatorLoginTable.tableArn}/index/*`] }));
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminAddUserToGroup', 'cognito-idp:ListUsers'],
+  resources: [backend.auth.resources.userPool.userPoolArn],
+}));
+
+// creator-portal: a creator's own earnings (read only).
+const creatorPortalFn = backend.creatorPortal.resources.lambda as lambda.Function;
+creatorPortalFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
+creatorPortalFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+creatorPortalFn.addEnvironment('PAYEE_STORY_TABLE_NAME', payeeStoryTable.tableName);
+creatorPortalFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
+creatorPortalFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+creatorPortalFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
+creatorPortalFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
+creatorPortalFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorPortalFn.addEnvironment('STORY_POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+for (const tbl of [creatorLoginTable, payeeTable, payeeStoryTable, poolRunTable, poolStatementTable, poolLineTable, storyTable, poolMonthTable, payoutTable]) tbl.grantReadData(creatorPortalFn);
+creatorPortalFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [payeeStoryTable, poolStatementTable, payoutTable].map(tbl => `${tbl.tableArn}/index/*`),
+}));
+
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
 // stream record) deletes everything the user owned, reading each table through its userId index.
@@ -371,10 +611,14 @@ const cleanupTargets: { model: string; index: string }[] = [
   { model: 'UserReaction',        index: 'byUserAndStory' },
   { model: 'UserFavoritedStory',  index: 'byUserAndStory' },
   { model: 'UserFollowedAuthor',  index: 'byUserAndAuthor' },
+  { model: 'UserFollowedNarrator', index: 'byUserAndNarrator' },
+  { model: 'UserFollowedTag',     index: 'byUserAndTag' },
   { model: 'UserBookmark',        index: 'byUserAndCreatedAt' },
   { model: 'UserDevice',          index: 'byUserId' },
   { model: 'Comment',             index: 'byUserAndCreatedAt' },
   { model: 'UserBlock',           index: 'byUserAndBlocked' },
+  { model: 'ListenMonth',         index: 'byUserId' },
+  { model: 'CarListenState',      index: 'byUserId' },
   { model: 'CommentReport',       index: 'byUserAndComment' },
 ];
 userCleanupFn.addEnvironment('CLEANUP_TARGETS', Stack.of(userCleanupFn).toJsonString(
@@ -382,6 +626,10 @@ userCleanupFn.addEnvironment('CLEANUP_TARGETS', Stack.of(userCleanupFn).toJsonSt
 ));
 userCleanupFn.addEnvironment('EROTIC_PIN_TABLE_NAME', eroticPinTable.tableName);
 eroticPinTable.grantWriteData(userCleanupFn);
+userCleanupFn.addEnvironment('PREMIUM_CLAIM_TABLE_NAME', premiumClaimTable.tableName);
+userCleanupFn.addEnvironment('FREE_STORY_TABLE_NAME', freeStoryTable.tableName);
+freeStoryTable.grantWriteData(userCleanupFn);
+premiumClaimTable.grantWriteData(userCleanupFn);
 userCleanupFn.addToRolePolicy(new iam.PolicyStatement({
   actions: ['dynamodb:Query', 'dynamodb:BatchWriteItem', 'dynamodb:DeleteItem'],
   resources: cleanupTargets.flatMap(t => {
@@ -453,6 +701,11 @@ const allFunctions: Record<string, lambda.Function> = {
   followCountAggregator: backend.followCountAggregator.resources.lambda as lambda.Function,
   tagIndexSync: backend.tagIndexSync.resources.lambda as lambda.Function,
   listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
+  listenReport: listenReportFn,
+  poolAggregator: poolAggregatorFn,
+  creatorPool: creatorPoolFn,
+  creatorAdmin: creatorAdminFn,
+  creatorPortal: creatorPortalFn,
   userCleanup: backend.userCleanup.resources.lambda as lambda.Function,
   eroticPin: backend.eroticPin.resources.lambda as lambda.Function,
   uploadUrl: backend.uploadUrl.resources.lambda as lambda.Function,
@@ -460,6 +713,8 @@ const allFunctions: Record<string, lambda.Function> = {
   tagInsights: backend.tagInsights.resources.lambda as lambda.Function,
   dataHealth: dataHealthFn,
   deleteAccount: backend.deleteAccount.resources.lambda as lambda.Function,
+  claimFreePremium: claimPremiumFn,
+  freeStory: freeStoryFn,
 };
 for (const [name, fn] of Object.entries(allFunctions)) {
   watch(new cloudwatch.Alarm(alarmsStack, `${name}Errors`, {
@@ -557,3 +812,47 @@ backend.applePreSignUp.resources.lambda.addToRolePolicy(new iam.PolicyStatement(
 // Account deletion reads the stored Apple token and revokes it.
 backend.deleteAccount.addEnvironment('APPLE_TABLE_NAME', appleTable.tableName);
 appleTable.grantReadWriteData(backend.deleteAccount.resources.lambda);
+
+// ── API rate limit (AWS WAF in front of the data API) ─────────────────────────
+// Guests browse without an account, so the API accepts anonymous (IAM-signed) requests. A rate limit per IP address
+// keeps one visitor from hammering it. Two rules, each counted over 5 minutes per IP address:
+//   GuestRateLimit   - requests signed the way guests sign them (AWS4-HMAC-SHA256); signed-in users send a login
+//                      token instead, so this rule never touches them.
+//   GeneralRateLimit - everything, a looser backstop.
+// A normal screen makes a few dozen calls, so these limits are far above real use; many people behind one shared
+// address (an office, a mobile carrier) still fit. Blocked callers get a 403 until their rate drops.
+// Counting metrics appear in CloudWatch as runts-api-guest-rate and runts-api-general-rate.
+const firewallStack = backend.createStack('ApiFirewall');
+const rateRule = (name: string, priority: number, limit: number, guestsOnly: boolean): wafv2.CfnWebACL.RuleProperty => ({
+  name,
+  priority,
+  action: { block: {} },
+  statement: {
+    rateBasedStatement: {
+      limit,
+      aggregateKeyType: 'IP',
+      evaluationWindowSec: 300,
+      ...(guestsOnly ? {
+        scopeDownStatement: {
+          byteMatchStatement: {
+            searchString: 'AWS4-HMAC-SHA256',
+            fieldToMatch: { singleHeader: { name: 'authorization' } },
+            textTransformations: [{ priority: 0, type: 'NONE' }],
+            positionalConstraint: 'STARTS_WITH',
+          },
+        },
+      } : {}),
+    },
+  },
+  visibilityConfig: { cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: guestsOnly ? 'runts-api-guest-rate' : 'runts-api-general-rate' },
+});
+const apiWebAcl = new wafv2.CfnWebACL(firewallStack, 'ApiWebAcl', {
+  scope: 'REGIONAL',
+  defaultAction: { allow: {} },
+  visibilityConfig: { cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: 'runts-api-acl' },
+  rules: [rateRule('GuestRateLimit', 0, 1500, true), rateRule('GeneralRateLimit', 1, 6000, false)],
+});
+new wafv2.CfnWebACLAssociation(firewallStack, 'ApiWebAclAssociation', {
+  resourceArn: backend.data.resources.cfnResources.cfnGraphqlApi.attrArn,
+  webAclArn: apiWebAcl.attrArn,
+});

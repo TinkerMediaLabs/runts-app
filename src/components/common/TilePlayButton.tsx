@@ -1,10 +1,8 @@
 import React, {useState, useEffect, useContext} from 'react';
+import { radius } from '@/theme/tokens';
 import { View, TouchableOpacity } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
-import FontAwesome from '@react-native-vector-icons/fontawesome';
-import AntDesign from '@react-native-vector-icons/ant-design';
 
 import TimeConversion from '../functions/TimeConversion';
 
@@ -18,6 +16,7 @@ import { usePlayer } from '@/context/PlayerContext';
 
 import useOnPlay from '@/components/functions/OnPlay';
 import { fontSizes } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 
 const TilePlayButton = ({duration, id, title, audioUri, imageUri, author} : any) => {
 
@@ -43,27 +42,26 @@ const TilePlayButton = ({duration, id, title, audioUri, imageUri, author} : any)
             <View style={{ 
                 flexDirection: 'row', 
                 alignItems: 'center', 
-                borderRadius: 30,
+                borderRadius: radius.pill,
                 paddingVertical: 2,
                 paddingHorizontal: 8,
-                backgroundColor: '#171717a5',
-                borderColor: '#ffffffCC',
+                backgroundColor: colors.inkSoft,
+                borderColor: colors.white80,
                 margin: 10,
                 alignSelf: 'flex-start',
                 
 
                 }}>
-                    <FontAwesome5 
-                        name='play'
+                    <Icon 
+                        name="play"
                         color={colors.textPrimary}
                         size={10}
                         style={{marginRight: 8}}
-                        iconStyle="solid"
                     />
                     <Text style={{
                         fontSize: fontSizes.small,
                         fontWeight: 'normal',
-                        color: '#ffffffCC',
+                        color: colors.white80,
                     
                     }}>
                         {TimeConversion(duration)}

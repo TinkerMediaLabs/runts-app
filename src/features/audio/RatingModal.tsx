@@ -16,7 +16,6 @@ import Animated, {
   Easing,
 } from 'react-native-reanimated';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 
 import { generateClient } from 'aws-amplify/data';
 import { getCurrentUser } from 'aws-amplify/auth';
@@ -24,6 +23,8 @@ import type { Schema } from '../../../amplify/data/resource';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { usePlayerUI } from '@/context/PlayerUIContext';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { runOnJS } from 'react-native-reanimated';
 
 import { Analytics } from '@/lib/analytics';
 import { unwrap } from '@/lib/amplifyResult';
@@ -33,6 +34,7 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 const client = generateClient<Schema>();
 const { width } = Dimensions.get('window');
 
@@ -105,6 +107,14 @@ export default function RatingModal({
   const cardStyle    = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],
   }));
+
+  // Grab the story header and swipe down to dismiss (same as "Not now").
+  const dragGesture = Gesture.Pan()
+    .onUpdate((e) => { translateY.value = e.translationY > 0 ? e.translationY : 0; })
+    .onEnd((e) => {
+      if (e.translationY > 100 || e.velocityY > 800) runOnJS(onClose)();
+      else translateY.value = withSpring(0, { damping: 26, stiffness: 220 });
+    });
 
   useEffect(() => {
     if (visible) {
@@ -250,7 +260,10 @@ const handleSubmit = async () => {
       >
         <Animated.View style={[styles.card, cardStyle]} accessibilityViewIsModal>
 
-          {/* ── Story header ── */}
+          {/* ── Story header (drag handle) ── */}
+          <GestureDetector gesture={dragGesture}>
+          <View collapsable={false}>
+          <View style={styles.grabHandle} />
           <View style={styles.storyHeader}>
             {artwork ? (
               <CachedImage source={{ uri: artwork }} style={styles.artwork} />
@@ -260,6 +273,8 @@ const handleSubmit = async () => {
               <Text style={styles.storyTitle} numberOfLines={2}>{storyTitle}</Text>
             </View>
           </View>
+          </View>
+          </GestureDetector>
 
           <ScrollView
             ref={scrollRef}
@@ -281,9 +296,9 @@ const handleSubmit = async () => {
                   accessibilityLabel={`${star} out of 10`}
                   accessibilityState={{ checked: selectedRating === star }}
                 >
-                  <FontAwesome5
+                  <Icon
                     name="star"
-                    iconStyle={selectedRating !== null && star <= selectedRating ? 'solid' : 'regular'}
+                    weight={selectedRating !== null && star <= selectedRating ? 'fill' : 'regular'}
                     size={iconSize.md}
                     color={colors.gold}
                   />
@@ -352,7 +367,7 @@ const handleSubmit = async () => {
               >
                 <View style={[styles.anonCheckbox, postAnonymously && styles.anonCheckboxActive]}>
                   {postAnonymously && (
-                    <FontAwesome5 name="check" size={9} color={colors.textOnAccent} iconStyle="solid" />
+                    <Icon name="check" size={9} color={colors.textOnAccent} />
                   )}
                 </View>
                 <Text style={styles.anonLabel}>Post anonymously</Text>
@@ -409,6 +424,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
+  },
+
+  grabHandle: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.fillStrong,
+    marginTop: 10,
   },
 
   // ── Story header ──────────────────────────────────────────────────────────

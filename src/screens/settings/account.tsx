@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { View, TouchableOpacity, ScrollView, StyleSheet, Dimensions, Platform, Image, Linking } from 'react-native';
+import { View, TouchableOpacity, ScrollView, StyleSheet, Platform, Image, Linking } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import { TextInput } from '@/components/common/AppTextInput';
 
 import { LinearGradient } from 'expo-linear-gradient';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import Constants from 'expo-constants';
 
 import MenuHeader from '../../components/common/MenuHeader';
 import Screen from '../../components/common/Screen';
 import { colors } from '../../theme/colors';
-import { fields } from '../../theme/fields';
+import { fields, passwordDots } from '../../theme/fields';
 import Button from '../../components/common/Button';
 
 import { useApp } from '@/context/AppContext';
@@ -29,13 +28,14 @@ import { SIGN_IN_METHOD_KEY } from '../../lib/signInMethod';
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../../amplify/data/resource';
 import { unwrap } from '@/lib/amplifyResult';
-import { fontSizes } from '@/theme/tokens';
+import { fontSizes, gradients } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
 import Sheet from '@/components/common/BottomSheet';
+import EditNameSheet from '@/components/settings/EditNameSheet';
+import Icon from '@/components/common/Icon';
 
 const client = generateClient<Schema>();
-const { width } = Dimensions.get('window');
 
 
 
@@ -85,7 +85,7 @@ const SettingRow = ({
         accessibilityLabel={value ? `${label}, ${value}` : badge ? `${label}, ${badge}` : label}
     >
         <View style={styles.rowLeft}>
-            <View style={[styles.rowIcon, destructive && styles.rowIconDestructive]}>
+            <View style={styles.rowIcon}>
                 {icon === 'google' ? (
                     <Image
                         source={require('../../../assets/images/google-logo.png')}
@@ -97,11 +97,10 @@ const SettingRow = ({
                         style={{ width: 28, height: 28 }}
                     />
                 ) : (
-                    <FontAwesome5
+                    <Icon
                         name={icon}
-                        size={iconSize.sm}
+                        size={iconSize.lg}
                         color={colors.textSecondary}
-                        iconStyle="solid"
                     />
                 )}
             </View>
@@ -119,11 +118,10 @@ const SettingRow = ({
                 <Text style={styles.rowValue} numberOfLines={1}>{value}</Text>
             ) : null}
             {chevron && onPress && (
-                <FontAwesome5
+                <Icon
                     name="chevron-right"
                     size={iconSize.xs}
                     color={colors.textSecondary}
-                    iconStyle="solid"
                 />
             )}
         </View>
@@ -160,6 +158,7 @@ const PasswordField = ({
                         flex: 1,
                         paddingHorizontal: 16,
                         ...fields.text,
+                        ...(hidden && value.length > 0 ? passwordDots : null),
                     }}
                     value={value}
                     onChangeText={onChange}
@@ -171,11 +170,10 @@ const PasswordField = ({
                     autoCapitalize="none"
                 />
                 <TouchableOpacity onPress={() => setHidden(!hidden)} style={styles.inputEye} accessibilityRole="button" accessibilityLabel={hidden ? `Show ${label}` : `Hide ${label}`} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-                    <FontAwesome5
+                    <Icon
                         name={hidden ? 'eye-slash' : 'eye'}
                         size={iconSize.sm}
                         color={colors.textSecondary}
-                        iconStyle="solid"
                     />
                 </TouchableOpacity>
             </View>
@@ -208,21 +206,21 @@ const ActionButton = ({
 
 const SuccessBanner = ({ message }: { message: string }) => (
     <View style={styles.successBanner} accessibilityLiveRegion="polite">
-        <FontAwesome5 name="check-circle" size={iconSize.sm} color={colors.accent} iconStyle="solid" />
+        <Icon name="check-circle" size={iconSize.sm} color={colors.accent} />
         <Text style={styles.successBannerText}>{message}</Text>
     </View>
 );
 
 const ErrorBanner = ({ message }: { message: string }) => (
     <View style={styles.dangerBanner} accessibilityRole="alert" accessibilityLiveRegion="assertive">
-        <FontAwesome5 name="exclamation-triangle" size={iconSize.sm} color="#ff4444bf" iconStyle="solid" />
+        <Icon name="exclamation-triangle" size={iconSize.sm} color={colors.dangerIcon} />
         <Text style={styles.dangerBannerText}>{message}</Text>
     </View>
 );
 
 const InfoBanner = ({ message }: { message: string }) => (
     <View style={styles.infoBanner}>
-        <FontAwesome5 name="info-circle" size={iconSize.sm} color={colors.textSecondary} iconStyle="solid" />
+        <Icon name="info-circle" size={iconSize.sm} color={colors.textSecondary} />
         <Text style={styles.infoBannerText}>{message}</Text>
     </View>
 );
@@ -233,7 +231,7 @@ const InfoBanner = ({ message }: { message: string }) => (
 
 const AccountScreen = ({ navigation }: any) => {
 
-    const { userId, logout, profile, setProfile, isPremium } = useApp();
+    const { logout, profile, isPremium } = useApp();
 
     // ── Auth provider detection ───────────────────────────────────────────────
     const [authProvider, setAuthProvider] = useState<AuthProvider>('unknown');
@@ -281,7 +279,6 @@ const AccountScreen = ({ navigation }: any) => {
     const open  = (modal: ModalType) => setActiveModal(modal);
     const close = () => {
         setActiveModal(null);
-        setName('');
         setEmail('');
         setEmailCode('');
         setEmailStep('input');
@@ -296,7 +293,6 @@ const AccountScreen = ({ navigation }: any) => {
     };
 
     // ── Form state ────────────────────────────────────────────────────────────
-    const [name, setName]                       = useState('');
     const [email, setEmail]                     = useState('');
     const [emailCode, setEmailCode]             = useState('');
     const [emailStep, setEmailStep]             = useState<'input' | 'verify'>('input');
@@ -311,41 +307,6 @@ const AccountScreen = ({ navigation }: any) => {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError]         = useState('');
     const [success, setSuccess]     = useState('');
-
-    // ── Update Display Name ───────────────────────────────────────────────────
-    const handleUpdateName = async () => {
-        if (!name.trim()) return;
-        setIsLoading(true);
-        setError('');
-        setSuccess('');
-        try {
-            // Update Cognito attribute
-            await updateUserAttribute({
-                userAttribute: {
-                    attributeKey: 'name',
-                    value: name.trim(),
-                },
-            });
-
-            // Also update DynamoDB
-            if (userId) {
-                unwrap(await client.models.User.update({
-                    id: userId,
-                    name: name.trim(),
-                }), 'Update name');
-            }
-
-            // Update local AppContext state
-            setProfile(profile ? { ...profile, name: name.trim() } : null);
-
-            setSuccess('Your display name has been updated.');
-            setName('');
-        } catch (err: any) {
-            console.log(err);
-            setError(err?.message || 'Error updating name. Please try again.');
-        }
-        setIsLoading(false);
-    };
 
     // ── Update Email — step 1: send code ─────────────────────────────────────
     const handleUpdateEmail = async () => {
@@ -485,7 +446,7 @@ const AccountScreen = ({ navigation }: any) => {
     return (
         <Screen>
             <LinearGradient
-                colors={['#000', '#12121a', '#000']}
+                colors={gradients.screen.colors}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{ flex: 1 }}
@@ -501,7 +462,7 @@ const AccountScreen = ({ navigation }: any) => {
                     <Section title="Account">
                         <SettingRow
                             icon="crown"
-                            label="Plan"
+                            label="Subscription"
                             value={isPremium ? 'Premium' : 'Free'}
                             badge={isPremium ? 'Active' : undefined}
                             onPress={() => {
@@ -528,6 +489,7 @@ const AccountScreen = ({ navigation }: any) => {
                         <SettingRow
                             icon="envelope"
                             label="Email"
+                            value={accountEmail || undefined}
                             badge={providerLabel ?? undefined}
                             onPress={isSocialUser ? undefined : () => open('email')}
                             chevron={!isSocialUser}
@@ -588,27 +550,7 @@ const AccountScreen = ({ navigation }: any) => {
             </LinearGradient>
 
             {/* ── Update Name sheet ── */}
-            <Sheet visible={activeModal === 'name'} onClose={close} title="Update Display Name">
-                {error ? <ErrorBanner message={error} /> : null}
-                {success ? <SuccessBanner message={success} /> : null}
-                <Text style={styles.fieldLabel}>New name</Text>
-                <TextInput
-                    style={[styles.input, { marginBottom: 24, color: colors.textPrimary }]}
-                    value={name}
-                    onChangeText={setName}
-                    placeholder="Your display name"
-                    accessibilityLabel="New display name"
-                    placeholderTextColor={colors.textSecondary}
-                    maxLength={30}
-                    autoCapitalize="words"
-                />
-                <ActionButton
-                    label="Save Name"
-                    onPress={handleUpdateName}
-                    loading={isLoading}
-                    disabled={name.trim().length === 0}
-                />
-            </Sheet>
+            <EditNameSheet visible={activeModal === 'name'} onClose={close} />
 
             {/* ── Update Email sheet — email users only ── */}
             <Sheet
@@ -768,7 +710,7 @@ const AccountScreen = ({ navigation }: any) => {
             {/* ── Delete Account sheet ── */}
             <Sheet visible={activeModal === 'delete'} onClose={close} title="Delete Account">
                 <View style={styles.dangerBanner}>
-                    <FontAwesome5 name="exclamation-triangle" size={iconSize.sm} color="#ff4444bf" iconStyle="solid" />
+                    <Icon name="exclamation-triangle" size={iconSize.sm} color={colors.dangerIcon} />
                     <Text style={styles.dangerBannerText}>
                         This action is permanent and cannot be undone. All account data will be removed.
                     </Text>
@@ -781,7 +723,7 @@ const AccountScreen = ({ navigation }: any) => {
                 )}
                 {error ? <ErrorBanner message={error} /> : null}
                 <Text style={styles.fieldLabel}>
-                    Type <Text style={{ color: '#ff4444bf' }}>delete</Text> to confirm
+                    Type <Text style={{ color: colors.dangerIcon }}>delete</Text> to confirm
                 </Text>
                 <TextInput
                     style={[styles.input, { marginBottom: 24, color: colors.textPrimary, borderColor: deleteConfirm.toLowerCase() === 'delete' ? '#ff4444' : colors.border }]}
@@ -849,19 +791,15 @@ const styles = StyleSheet.create({
     rowLeft: {
         flexDirection: 'row',
         alignItems: 'center',
-        flex: 1,
+        flexShrink: 0,
     },
     rowIcon: {
-        width: 30,
-        height: 30,
+        width: 32,
+        height: 32,
         borderRadius: radius.sm,
-        backgroundColor: colors.surface3,
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 12,
-    },
-    rowIconDestructive: {
-        backgroundColor: colors.surface3,
     },
     rowLabel: {
         fontSize: fontSizes.body,
@@ -874,12 +812,16 @@ const styles = StyleSheet.create({
     rowRight: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'flex-end',
         gap: 8,
-        maxWidth: width * 0.4,
+        flex: 1,
+        marginLeft: 12,
     },
     rowValue: {
         fontSize: fontSizes.small,
         color: colors.textSecondary,
+        flexShrink: 1,
+        textAlign: 'right',
     },
     divider: {
         height: StyleSheet.hairlineWidth,
@@ -889,7 +831,7 @@ const styles = StyleSheet.create({
 
     // ── Badge ─────────────────────────────────────────────────────────────────
     badge: {
-        backgroundColor: '#00ffff18',
+        backgroundColor: colors.accentWash,
         borderRadius: 6,
         borderWidth: 1,
         borderColor: colors.accentFaint,
@@ -938,10 +880,10 @@ const styles = StyleSheet.create({
     dangerBanner: {
         flexDirection: 'row',
         alignItems: 'flex-start',
-        backgroundColor: '#2d1111',
+        backgroundColor: colors.dangerSurface,
         borderRadius: radius.md,
         borderWidth: 1,
-        borderColor: '#ff444440',
+        borderColor: colors.dangerBorder,
         padding: 12,
         marginBottom: 24,
         gap: 10,
@@ -949,13 +891,13 @@ const styles = StyleSheet.create({
     dangerBannerText: {
         flex: 1,
         fontSize: fontSizes.small,
-        color: '#ff8888',
+        color: colors.dangerText,
         lineHeight: 19,
     },
     successBanner: {
         flexDirection: 'row',
         alignItems: 'flex-start',
-        backgroundColor: '#00ffff12',
+        backgroundColor: colors.accentWash,
         borderRadius: radius.md,
         borderWidth: 1,
         borderColor: colors.accentFaint,
@@ -972,10 +914,10 @@ const styles = StyleSheet.create({
     infoBanner: {
         flexDirection: 'row',
         alignItems: 'flex-start',
-        backgroundColor: '#ffffff08',
+        backgroundColor: colors.white08,
         borderRadius: radius.md,
         borderWidth: 1,
-        borderColor: '#ffffff20',
+        borderColor: colors.white20,
         padding: 12,
         marginBottom: 24,
         gap: 10,

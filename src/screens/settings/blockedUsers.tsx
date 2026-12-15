@@ -1,4 +1,5 @@
 import React from 'react';
+import { radius } from '@/theme/tokens';
 import { View, FlatList, ActivityIndicator, StyleSheet } from 'react-native';
 import { TouchableOpacity } from 'react-native';
 import { Text } from '@/components/common/AppText';
@@ -6,11 +7,11 @@ import { Text } from '@/components/common/AppText';
 import Screen from '@/components/common/Screen';
 import MenuHeader from '../../components/common/MenuHeader';
 import EmptyState from '../../components/common/EmptyState';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { showChip } from '@/lib/chip';
 import { useBlockedUsers, useUnblockUser } from '../../hooks/queries/useModeration';
 import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 
 // People whose comments this listener has hidden, with a way to undo it.
 const BlockedUsersScreen = ({ navigation }: any) => {
@@ -18,8 +19,8 @@ const BlockedUsersScreen = ({ navigation }: any) => {
     const { mutate: unblock } = useUnblockUser();
 
     return (
-        <Screen>
-            <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
+        <Screen gradient>
+            <View style={{ flex: 1 }}>
                 <MenuHeader title="Blocked commenters" navigation={navigation} />
                 {isLoading ? (
                     <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>
@@ -43,7 +44,7 @@ const BlockedUsersScreen = ({ navigation }: any) => {
                         )}
                         ListEmptyComponent={
                             <EmptyState
-                                icon={<FontAwesome5 name="user-slash" size={40} color="#ffffff40" iconStyle="solid" />}
+                                icon={<Icon name="user-slash" size={40} color={colors.white40} />}
                                 title="No one is blocked"
                                 body="If someone's comments bother you, tap the three dots on a comment and choose Block. Their comments will be hidden from you."
                             />
@@ -64,7 +65,7 @@ const styles = StyleSheet.create({
     },
     name: { color: colors.textPrimary, fontSize: fontSizes.body, flex: 1, marginRight: 12 },
     button: {
-        minHeight: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: 'center',
+        minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, justifyContent: 'center',
         borderWidth: 1, borderColor: colors.accent,
     },
     buttonText: { color: colors.accent, fontSize: fontSizes.small, fontWeight: '600' },

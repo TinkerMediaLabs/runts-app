@@ -16,7 +16,7 @@ export const TIPS: Tip[] = [
   {
     id: 'search',
     target: 'search-bar',
-    routes: ['HomeScreen'],
+    routes: ['DiscoverScreen'],
     title: 'Find your next story',
     body: 'Search by title, author or genre. Tap here any time.',
     order: 10,
@@ -71,6 +71,24 @@ export const TIPS: Tip[] = [
     title: 'Speed, sleep timer and more',
     body: 'Story info, pin, playback speed, sleep timer, share and bookmark are all in this row.',
     order: 35,
+  },
+  {
+    id: 'player-art',
+    target: 'player-art',
+    routes: ['HomeScreen', 'DiscoverScreen', 'PlaylistScreen', 'PremiumScreen', 'StoryScreen', 'TagHomeScreen', 'AuthorDetails'],
+    needs: 'playerExpanded',
+    title: 'Tap the cover to play or pause',
+    body: 'The whole cover image is a play and pause button, so you never have to hunt for one.',
+    order: 32,
+  },
+  {
+    id: 'player-bookmark',
+    target: 'player-bookmark',
+    routes: ['HomeScreen', 'DiscoverScreen', 'PlaylistScreen', 'PremiumScreen', 'StoryScreen', 'TagHomeScreen', 'AuthorDetails'],
+    needs: 'playerExpanded',
+    title: 'Bookmark this spot',
+    body: 'Saves your place in the story with a name. Your bookmarks live in Playlist, and tapping one plays from there.',
+    order: 36,
   },
   {
     id: 'player-skip',

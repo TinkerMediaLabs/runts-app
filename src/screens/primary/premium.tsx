@@ -8,7 +8,6 @@ import { Text } from '@/components/common/AppText';
 import Button from '@/components/common/Button';
 
 import { LinearGradient } from 'expo-linear-gradient';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 
@@ -28,6 +27,14 @@ import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
 import SectionLabel from '@/components/common/SectionLabel';
+import { generateClient } from 'aws-amplify/data';
+import type { Schema } from '../../../amplify/data/resource';
+import { unwrap } from '@/lib/amplifyResult';
+import { savingsPercent } from '@/lib/savings';
+import { useFreePremiumOffer } from '@/hooks/queries/useFreePremiumOffer';
+import { askForAccount } from '@/lib/requireAccount';
+import Icon from '@/components/common/Icon';
+import { MATURE_CONTENT_ENABLED } from '@/lib/matureContent';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -47,30 +54,16 @@ type Feature = {
 
 const FEATURES: Feature[] = [
     {
-        icon: 'headphones',
-        title: 'Unlimited Listening',
-        description: 'Access every story in the full catalogue, anytime.',
+        icon: 'infinity',
+        title: 'Unlimited Story Access',
+        description: 'Access the entire Runts story catalog. Discover new stories, explore different genres, and immerse yourself in worlds of storytelling.',
     },
-    {
-        icon: 'star',
-        title: 'Curated Content',
-        description: 'Exclusive picks from editors and top authors.',
-    },
-    {
-        icon: 'moon',
-        title: 'Sleep Timer',
-        description: 'Fall asleep to stories without burning through the night.',
-    },
-    {
-        icon: 'tachometer-alt',
-        title: 'Variable Playback Speed',
-        description: 'Listen at your own pace from 0.75× to 2×.',
-    },
-    {
-        icon: 'fire',
-        title: 'Mature Content',
-        description: 'Opt in to after-dark stories when you are ready.',
-    },
+    // The mature section is absent from store builds, so the premium screen must not sell it.
+    ...(MATURE_CONTENT_ENABLED ? [{
+        icon: 'fire' as const,
+        title: 'Mature & Erotica Content',
+        description: 'Unlock our collection of after-dark stories, including adult themes, romance, and erotica.',
+    }] : []),
 ];
 
 // ---------------------------------------------------------------------------
@@ -82,11 +75,13 @@ const PlanCard = ({
     selected,
     onPress,
     isAnnual,
+    savings = 0,
 }: {
     pkg:      PurchasesPackage;
     selected: boolean;
     onPress:  () => void;
     isAnnual: boolean;
+    savings?: number;
 }) => {
     const product    = pkg.product;
     const price      = product.priceString;
@@ -102,11 +97,11 @@ const PlanCard = ({
             style={[styles.planCard, selected && styles.planCardSelected]}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
-            accessibilityLabel={`${isAnnual ? 'Annual plan, best value' : 'Monthly plan'}, ${price}, ${perMonth}`}
+            accessibilityLabel={`${isAnnual ? (savings > 0 ? `Annual plan, save ${savings} percent` : 'Annual plan') : 'Monthly plan'}, ${price}, ${perMonth}`}
         >
-            {isAnnual && (
+            {isAnnual && savings > 0 && (
                 <View style={styles.planBadge}>
-                    <Text style={styles.planBadgeText}>BEST VALUE</Text>
+                    <Text style={styles.planBadgeText}>SAVE {savings}%</Text>
                 </View>
             )}
 
@@ -124,7 +119,7 @@ const PlanCard = ({
 
             {selected && (
                 <View style={styles.planCheck}>
-                    <FontAwesome5 name="check" size={10} color={colors.textOnAccent} iconStyle="solid" />
+                    <Icon name="check" size={10} color={colors.textOnAccent} />
                 </View>
             )}
         </TouchableOpacity>
@@ -134,7 +129,7 @@ const PlanCard = ({
 const FeatureRow = ({ icon, title, description }: Feature) => (
     <View style={styles.featureRow}>
         <View style={styles.featureIcon}>
-            <FontAwesome5 name={icon} size={iconSize.sm} color={colors.accent} iconStyle="solid" />
+            <Icon name={icon} size={iconSize.lg} color={colors.accent} />
         </View>
         <View style={{ flex: 1 }}>
             <Text style={styles.featureTitle}>{title}</Text>
@@ -151,7 +146,10 @@ const PremiumScreen = () => {
 
     const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
 
-    const { userId } = useApp();
+    const { userId, refreshAuth, isGuest } = useApp();
+    const { open: offerOpen } = useFreePremiumOffer();
+    const [claimed,   setClaimed]   = useState(false);   // this person already used the offer
+    const [claiming,  setClaiming]  = useState(false);
     const insets       = useSafeAreaInsets();
     const tabBarHeight = useBottomTabBarHeight();
 
@@ -171,6 +169,7 @@ const PremiumScreen = () => {
     // Find the selected package from the offering
     const annualPkg  = offering?.availablePackages.find(p => p.packageType === 'ANNUAL')  ?? null;
     const monthlyPkg = offering?.availablePackages.find(p => p.packageType === 'MONTHLY') ?? null;
+    const savings = savingsPercent(annualPkg?.product.price, monthlyPkg?.product.price);
     const selectedPkg: PurchasesPackage | null =
         selectedPlan === 'annual' ? annualPkg : monthlyPkg;
 
@@ -192,6 +191,34 @@ const PremiumScreen = () => {
             Alert.alert('Purchase failed', err?.message ?? 'Something went wrong. Please try again.');
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    // The free offer: the server records the claim once and grants 3 months of Premium (no payment method).
+    const handleClaimFree = async () => {
+        if (isGuest) { askForAccount('claim your 3 free months of Premium'); return; }
+        setClaiming(true);
+        try {
+            const client = generateClient<Schema>();
+            const result = unwrap(await client.mutations.claimFreePremium(), 'Claim free Premium');
+            if (result === 'granted') {
+                await PurchasesService.refreshPremium();
+                await refreshAuth();
+                Alert.alert('Enjoy Premium!', 'You have 3 months of Premium, free. It ends on its own and never charges you.', [
+                    { text: 'OK', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Root' }] }) },
+                ]);
+            } else if (result === 'already_claimed') {
+                setClaimed(true);
+                Alert.alert('Already used', 'You have already used your free 3 months. You can subscribe below to keep Premium.');
+            } else {
+                setClaimed(true);
+                Alert.alert('Offer ended', 'The free Premium offer is no longer available.');
+            }
+        } catch (err: any) {
+            console.warn('Claim free Premium failed:', err);
+            Alert.alert('Something went wrong', 'We could not start your free months. Please check your connection and try again.');
+        } finally {
+            setClaiming(false);
         }
     };
 
@@ -248,6 +275,10 @@ const PremiumScreen = () => {
                         <View style={styles.offeringsLoader}>
                             <ActivityIndicator color={colors.accent} />
                         </View>
+                    ) : !annualPkg && !monthlyPkg ? (
+                        <Text style={styles.noPlans}>
+                            Plans aren't available right now. Please try again later.
+                        </Text>
                     ) : (
                         <View style={styles.planRow}>
                             {annualPkg && (
@@ -256,6 +287,7 @@ const PremiumScreen = () => {
                                     selected={selectedPlan === 'annual'}
                                     onPress={() => setSelectedPlan('annual')}
                                     isAnnual
+                                    savings={savings}
                                 />
                             )}
                             {monthlyPkg && (
@@ -281,6 +313,30 @@ const PremiumScreen = () => {
                     <Text style={styles.renewalNote}>
                         Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period.
                     </Text>
+
+                    {/* ── Free offer: below the paid plans (open while the CMS end date has not passed) ── */}
+                    {offerOpen && !claimed && (
+                        <View style={styles.freeOffer}>
+                            <View style={styles.freeOfferBadge}>
+                                <Text style={styles.freeOfferBadgeText}>BETA EXCLUSIVE</Text>
+                            </View>
+                            <Text style={styles.freeOfferTitle}>Your first 3 months are on us.</Text>
+                            <Text style={styles.freeOfferText}>
+                                Enjoy the complete Runts Premium experience while we're building something special.
+                            </Text>
+                            <Button
+                                label="Activate Free Beta Access"
+                                loading={claiming}
+                                disabled={claiming || isLoading}
+                                onPress={handleClaimFree}
+                                glow
+                                style={{ marginTop: 16, alignSelf: 'stretch' }}
+                            />
+                            <Text style={styles.freeOfferNote}>
+                                No payment information required. Access ends automatically after 3 months.
+                            </Text>
+                        </View>
+                    )}
 
                     {/* ── Features ── */}
                     <View style={styles.featuresSection}>
@@ -322,8 +378,60 @@ const PremiumScreen = () => {
 
 const styles = StyleSheet.create({
 
+    noPlans: {
+        color: colors.textSecondary,
+        fontSize: fontSizes.small,
+        textAlign: 'center',
+        marginBottom: 20,
+        lineHeight: 18,
+    },
+
+    freeOffer: {
+        backgroundColor: colors.surface0,
+        borderRadius: radius.xl,
+        borderWidth: 1,
+        borderColor: colors.accent,
+        paddingVertical: 20,
+        paddingHorizontal: 16,
+        marginBottom: 20,
+        alignItems: 'center',
+    },
+    freeOfferBadge: {
+        backgroundColor: colors.accentWash,
+        borderRadius: radius.pill,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        marginBottom: 12,
+    },
+    freeOfferBadgeText: {
+        color: colors.accent,
+        fontSize: fontSizes.caption,
+        fontWeight: '700',
+        letterSpacing: 1,
+    },
+    freeOfferTitle: {
+        color: colors.textPrimary,
+        fontSize: fontSizes.title,
+        fontWeight: '800',
+        textAlign: 'center',
+    },
+    freeOfferText: {
+        color: colors.textSecondary,
+        fontSize: fontSizes.small,
+        textAlign: 'center',
+        marginTop: 8,
+        lineHeight: 20,
+    },
+    freeOfferNote: {
+        color: colors.textTertiary,
+        fontSize: fontSizes.caption,
+        textAlign: 'center',
+        marginTop: 12,
+        lineHeight: 17,
+    },
+
     scrollContent: {
-        paddingHorizontal: spacing.margin * 2,
+        paddingHorizontal: spacing.margin,
     },
 
     hero: {
@@ -367,14 +475,16 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         position: 'relative',
     },
+    // Selected = a thicker cyan border and cyan text; the box itself stays the same as the other plan (no tint, glow or shadow).
     planCardSelected: {
-        backgroundColor: 'rgba(0,255,255,0.08)',
         borderColor: colors.accent,
+        borderWidth: 2,
+        padding: 15,
     },
     planBadge: {
         position: 'absolute',
         top: -10,
-        backgroundColor: '#8F7900',
+        backgroundColor: colors.goldDeep,
         borderRadius: radius.xl,
         paddingHorizontal: 10,
         paddingVertical: 3,
@@ -404,7 +514,7 @@ const styles = StyleSheet.create({
         color: colors.textSecondary,
     },
     planPerMonthSelected: {
-        color: 'rgba(0,255,255,0.6)',
+        color: colors.accent,
     },
     planTextSelected: {
         color: colors.accent,
@@ -415,7 +525,7 @@ const styles = StyleSheet.create({
         right: 10,
         width: 18,
         height: 18,
-        borderRadius: 9,
+        borderRadius: radius.pill,
         backgroundColor: colors.accent,
         justifyContent: 'center',
         alignItems: 'center',
@@ -449,13 +559,8 @@ const styles = StyleSheet.create({
     featureIcon: {
         width: 32,
         height: 32,
-        borderRadius: radius.sm,
-        backgroundColor: 'rgba(0,255,255,0.08)',
-        borderWidth: 1,
-        borderColor: 'rgba(0,255,255,0.15)',
         justifyContent: 'center',
         alignItems: 'center',
-        marginTop: 1,
     },
     featureTitle: {
         fontSize: fontSizes.body,

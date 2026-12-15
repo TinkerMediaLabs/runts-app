@@ -2,7 +2,6 @@ import { useState, useRef } from 'react';
 import { TouchableOpacity, View, StyleSheet, Animated } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@/types/types';
@@ -11,6 +10,8 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
+import TagPill from '@/components/common/TagPill';
 
 const VISIBLE_COUNT = 10;
 
@@ -92,9 +93,9 @@ const PopularTagsList = ({ tags }: { tags: any[] }) => {
             {/* Header */}
             <View style={styles.header}>
                 <View>
-                    <Text style={styles.title}>Explore Subgenres</Text>
+                    <Text style={styles.title}>Explore Tags</Text>
                     {/* <Text style={styles.subtitle}>
-                        {minorTags.length} subgenres · showing {Math.min(VISIBLE_COUNT, minorTags.length)}
+                        {minorTags.length} tags · showing {Math.min(VISIBLE_COUNT, minorTags.length)}
                     </Text> */}
                 </View>
 
@@ -107,11 +108,10 @@ const PopularTagsList = ({ tags }: { tags: any[] }) => {
                     disabled={spinning}
                 >
                     <Animated.View style={{ transform: [{ rotate: spin }] }}>
-                        <FontAwesome5
-                            name={'sync-alt' as any}
+                        <Icon
+                            name="sync-alt"
                             size={iconSize.xs}
                             color={colors.accent}
-                            iconStyle="solid"
                         />
                     </Animated.View>
                     <Text style={styles.refreshText}>Shuffle</Text>
@@ -121,16 +121,7 @@ const PopularTagsList = ({ tags }: { tags: any[] }) => {
             {/* Tag chips */}
             <Animated.View style={[styles.chipWrap, { opacity: fadeAnim }]}>
                 {visible.map(tag => (
-                    <TouchableOpacity
-                        key={tag.id}
-                        activeOpacity={0.7}
-                        onPress={() => handlePress(tag.id, tag.name)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Tag ${tag.name}`}
-                        style={styles.chip}
-                    >
-                        <Text style={styles.chipText}>#{tag.name}</Text>
-                    </TouchableOpacity>
+                    <TagPill key={tag.id} name={tag.name} onPress={() => handlePress(tag.id, tag.name)} />
                 ))}
             </Animated.View>
 

@@ -15,7 +15,6 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { LinearGradient } from 'expo-linear-gradient';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { StatusBar } from 'expo-status-bar';
 import useStyles from '../../theme/authStyles';
 import { confirmNewPassword } from '../../services/auth';
@@ -23,6 +22,8 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import { passwordDots } from '@/theme/fields';
+import Icon from '@/components/common/Icon';
 
 const { width, height } = Dimensions.get('window');
 
@@ -122,9 +123,9 @@ const ForgotPasswordConfirmation = ({ navigation, route }: any) => {
                                     entering={FadeIn.duration(250)}
                                     accessibilityRole="alert"
                                     accessibilityLiveRegion="assertive"
-                                    style={{ backgroundColor: '#ff444415', borderWidth: 1, borderColor: '#ff444440', borderRadius: radius.xl, padding: 14, marginBottom: 24 }}
+                                    style={{ backgroundColor: colors.dangerFill, borderWidth: 1, borderColor: colors.dangerBorder, borderRadius: radius.xl, padding: 14, marginBottom: 24 }}
                                 >
-                                    <Text style={{ color: '#ff8a8a', fontSize: fontSizes.small, textAlign: 'center' }}>{error}</Text>
+                                    <Text style={{ color: colors.dangerText, fontSize: fontSizes.small, textAlign: 'center' }}>{error}</Text>
                                 </Animated.View>
                             ) : null}
 
@@ -157,7 +158,7 @@ const ForgotPasswordConfirmation = ({ navigation, route }: any) => {
                                         accessibilityLabel="New password"
                                         placeholder="At least 8 characters"
                                         placeholderTextColor={colors.textSecondary}
-                                        style={[styles.textInputTitle, { flex: 1, fontSize: fontSizes.body, color: colors.textPrimary }]}
+                                        style={[styles.textInputTitle, { flex: 1, fontSize: fontSizes.body, color: colors.textPrimary }, !showNew && newPassword.length > 0 && passwordDots]}
                                         maxLength={40}
                                         autoCapitalize="none"
                                         autoCorrect={false}
@@ -168,8 +169,7 @@ const ForgotPasswordConfirmation = ({ navigation, route }: any) => {
                                         onChangeText={setNewPassword}
                                     />
                                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={showNew ? 'Hide new password' : 'Show new password'} onPress={() => setShowNew(v => !v)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-                                        <FontAwesome5
-                                            iconStyle="solid"
+                                        <Icon
                                             name={showNew ? 'eye' : 'eye-slash'}
                                             size={iconSize.sm}
                                             color={colors.textTertiary}
@@ -186,7 +186,7 @@ const ForgotPasswordConfirmation = ({ navigation, route }: any) => {
                                         accessibilityLabel="Confirm new password"
                                         placeholder="Re-enter your new password"
                                         placeholderTextColor={colors.textSecondary}
-                                        style={[styles.textInputTitle, { flex: 1, fontSize: fontSizes.body, color: colors.textPrimary }]}
+                                        style={[styles.textInputTitle, { flex: 1, fontSize: fontSizes.body, color: colors.textPrimary }, !showConfirm && confirmPassword.length > 0 && passwordDots]}
                                         maxLength={40}
                                         autoCapitalize="none"
                                         autoCorrect={false}
@@ -197,8 +197,7 @@ const ForgotPasswordConfirmation = ({ navigation, route }: any) => {
                                         onChangeText={setConfirmPassword}
                                     />
                                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={showConfirm ? 'Hide confirm password' : 'Show confirm password'} onPress={() => setShowConfirm(v => !v)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-                                        <FontAwesome5
-                                            iconStyle="solid"
+                                        <Icon
                                             name={showConfirm ? 'eye' : 'eye-slash'}
                                             size={iconSize.sm}
                                             color={colors.textTertiary}

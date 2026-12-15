@@ -2,6 +2,12 @@ import { incrementListens } from '../functions/increment-listens/resource';
 import { eroticPin } from '../functions/erotic-pin/resource';
 import { uploadUrl } from '../functions/upload-url/resource';
 import { deleteAccount } from '../functions/delete-account/resource';
+import { claimFreePremium } from '../functions/claim-free-premium/resource';
+import { freeStory } from '../functions/free-story/resource';
+import { listenReport } from '../functions/listen-report/resource';
+import { creatorPool } from '../functions/creator-pool/resource';
+import { creatorAdmin } from '../functions/creator-admin/resource';
+import { creatorPortal } from '../functions/creator-portal/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
 import { carPass } from '../functions/car-pass/resource';
@@ -16,11 +22,16 @@ const schema = a.schema({
       type: a.string(),
       name: a.string(),
       profilePicUri: a.string(),
-      birthdate: a.date(),
+      birthdate: a.date(),                      // older accounts; new accounts give an age instead (below)
+      age: a.integer(),                        // the age the person gave at sign-up
+      ageEnteredOn: a.date(),                  // the day they gave it; the age moves on from there (see lib/age.ts)
       isPublisher: a.boolean(),
       plan: a.string(),
       onboardingComplete: a.boolean(),
       preferredTagIds: a.string().array(),   // up to 3 genres picked at onboarding; seeds Home
+      preferredMoodTagIds: a.string().array(), // up to 3 mood tag ids picked in the taste picker (the daily prompt can change them)
+      preferredLengths: a.string().array(),    // PickerOption keys for the lengths they like (e.g. 'short', 'medium')
+      tasteVersion: a.integer(),               // bumped each time the picker is saved; lets the app tell 'never asked' from 'asked'
       // Story connections
       pinnedStories: a.hasMany('UserPinnedStory', 'userId'),
       finishedStories: a.hasMany('UserFinishedStory', 'userId'),
@@ -31,12 +42,39 @@ const schema = a.schema({
       comments: a.hasMany('Comment', 'userId'),
       favoritedStories: a.hasMany('UserFavoritedStory', 'userId'),
       followedAuthors: a.hasMany('UserFollowedAuthor', 'userId'),
+      followedNarrators: a.hasMany('UserFollowedNarrator', 'userId'),
       totalListenSeconds: a.integer(),
       totalStoriesFinished: a.integer(), 
       followedAuthorCount: a.integer(),   // maintained by follow-count-aggregator (stream on UserFollowedAuthor)
+      followedNarratorCount: a.integer(), // same Lambda, stream on UserFollowedNarrator
       bookmarks: a.hasMany('UserBookmark', 'userId'),
     })
     .authorization(allow => [allow.owner()]),
+
+  // ── PickerOption ──────────────────────────────────────────────────────────
+  // Choices the taste picker offers that are not tags. Today: story lengths ('length'). A length option covers a
+  // range of 15-minute bands (Story duration / 900, see StoryTag.durationBand), so editing a cutoff is a CMS edit,
+  // not a release. `key` is stable once created (users store it); the label can change freely.
+  PickerOption: a
+    .model({
+      id: a.id().required(),
+      kind: a.string().required(),   // 'length'
+      key: a.string().required(),    // stable id stored on the user, e.g. 'short'
+      label: a.string().required(),  // e.g. 'Short and sweet'
+      subtitle: a.string(),          // e.g. 'Under 15 minutes'
+      minBand: a.integer(),          // lowest 15-minute band included (0 = under 15 min)
+      maxBand: a.integer(),          // highest band included
+      sortOrder: a.integer().required(),
+      enabled: a.boolean(),          // false hides it from the picker (null counts as on)
+    })
+    .secondaryIndexes(index => [
+      index('kind').sortKeys(['sortOrder']).name('byKindAndOrder'),
+    ])
+    .authorization(allow => [
+      allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
+      allow.group('admin').to(['create', 'update', 'delete', 'read']),
+    ]),
 
   // ── UserPinnedStory (join table) ──────────────────────────────────────────
   UserPinnedStory: a
@@ -219,12 +257,56 @@ Comment: a
       userId: a.string().required(),
       authorId: a.string().required(),
       followedAt: a.datetime(),
+      notify: a.boolean(),       // new-story push for this author; missing counts as ON. Plain field (no index).
       user: a.belongsTo('User', 'userId'),
     })
     .secondaryIndexes(index => [
       index('userId').sortKeys(['authorId']).name('byUserAndAuthor'),
       index('userId').sortKeys(['followedAt']).name('byUserAndFollowedAt'),  // ← add
       index('authorId').name('byAuthorId'),   // followers of an author (notify-new-story)
+    ])
+    .authorization(allow => [allow.owner()]),
+
+  // ── UserFollowedNarrator ──────────────────────────────────────────────────
+  // A listener following a narrator. Same shape as UserFollowedAuthor. This is a NEW table, so adding it (indexes
+  // included) never recreates anything; the three indexes are decided up front so none is added later:
+  //   byUserAndNarrator    is this narrator followed by this person (and account deletion)
+  //   byUserAndFollowedAt  the Following > Narrators list, newest first
+  //   byNarratorId         followers of a narrator, for the new-story notification
+  UserFollowedNarrator: a
+    .model({
+      userId: a.string().required(),
+      narratorId: a.string().required(),
+      followedAt: a.datetime(),
+      notify: a.boolean(),       // new-story push for this narrator; missing counts as ON. Plain field (no index).
+      user: a.belongsTo('User', 'userId'),
+    })
+    .secondaryIndexes(index => [
+      index('userId').sortKeys(['narratorId']).name('byUserAndNarrator'),
+      index('userId').sortKeys(['followedAt']).name('byUserAndFollowedAt'),
+      index('narratorId').name('byNarratorId'),
+    ])
+    .authorization(allow => [allow.owner()]),
+
+  // ── UserFollowedTag ───────────────────────────────────────────────────────
+  // A listener following a genre (any tag). One row per person and tag. This is a NEW table, so adding it (indexes
+  // included) never recreates anything. The three indexes are everything the feature will need, decided up front so
+  // an index is never added to this table later (that would delete and recreate it):
+  //   byUserAndTag        is this tag followed by this person (and account deletion)
+  //   byUserAndFollowedAt the My Tags list, newest first; the Home row and For You read it too
+  //   byTagId             followers of a tag, for the new-story notification fan-out
+  UserFollowedTag: a
+    .model({
+      userId: a.string().required(),
+      tagId: a.string().required(),
+      followedAt: a.datetime(),
+      notify: a.boolean(),   // new-story push for this tag; switched per tag in app settings. Missing counts as ON.
+      lastSeenAt: a.datetime(), // when the person last opened this tag's page; a story newer than this (or than followedAt) shows the "new stories" dot
+    })
+    .secondaryIndexes(index => [
+      index('userId').sortKeys(['tagId']).name('byUserAndTag'),
+      index('userId').sortKeys(['followedAt']).name('byUserAndFollowedAt'),
+      index('tagId').name('byTagId'),
     ])
     .authorization(allow => [allow.owner()]),
 
@@ -244,6 +326,7 @@ Comment: a
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -261,6 +344,7 @@ Comment: a
     })
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -275,6 +359,17 @@ Comment: a
       bio: a.string(),
       publisherId: a.string(),
       primaryGenres: a.string().array(),   // ← add this — array of tag IDs
+      // Optional links shown as a row of icons on the profile (blank = not shown).
+      website: a.string(),
+      email: a.string(),
+      facebook: a.string(),
+      instagram: a.string(),
+      twitter: a.string(),
+      youtube: a.string(),
+      tiktok: a.string(),
+      reddit: a.string(),
+      deviantArt: a.string(),
+      filmFreeway: a.string(),
       publisher: a.belongsTo('Publisher', 'publisherId'),
       stories: a.hasMany('Story', 'authorId'),
     })
@@ -283,6 +378,7 @@ Comment: a
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -295,6 +391,17 @@ Comment: a
       searchPk: a.string(),    // constant 'ALL' — partition key for byName index
       profilePicUri: a.string(),
       bio: a.string(),
+      // Optional links shown as a row of icons on the profile (blank = not shown).
+      website: a.string(),
+      email: a.string(),
+      facebook: a.string(),
+      instagram: a.string(),
+      twitter: a.string(),
+      youtube: a.string(),
+      tiktok: a.string(),
+      reddit: a.string(),
+      deviantArt: a.string(),
+      filmFreeway: a.string(),
       stories: a.hasMany('StoryNarrator', 'narratorId'),
     })
     .secondaryIndexes(index => [
@@ -302,6 +409,7 @@ Comment: a
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -314,9 +422,11 @@ Comment: a
       type: a.string(),
       licenseType: a.string(),    // 'public_domain' | 'runts_exclusive' | 'licensed' | 'other'
       isPremium:   a.boolean().default(false),
+      previewUri:  a.string(),   // a short (30 s) preview clip under stories/previews/, so free listeners never need the full audio of a premium story
       title: a.string().required(),
       titleLower: a.string(),   // lowercase title — sort key for title-prefix search
       liveTagId: a.string(),    // = primaryTagId while live==='true', otherwise absent (sparse). Maintained by tag-index-sync.
+      liveYear: a.string(),     // = "<publishedYear>" while live==='true' ("<year>E" if erotic), otherwise absent (sparse). Maintained by tag-index-sync.
       narratorNames: a.string().array(),   // denormalized by the CMS on save (no join at read time)
       audioUri: a.string(),
       summary: a.string(),
@@ -344,6 +454,9 @@ Comment: a
       storyFormat: a.enum(['SHORT_STORY', 'NOVELLA', 'FLASH_FICTION']),
       sequenceNumber: a.integer(),
       sceneCount: a.integer(),   // picture-book scenes; set by the CMS. App only queries StoryScene when > 0.
+      previewStartSeconds: a.integer(),   // where the app's 30-second Preview begins; blank = the app default (60 s). Set in the CMS.
+      poolPayeeId: a.string(),    // Creator Pool: who is paid for this story (a CreatorPayee id); blank = Runts-owned, Runts keeps its share
+      poolAudioBy: a.string(),    // Creator Pool: 'AUTHOR' (the author supplied the finished audio, counts 1.25 times) or 'RUNTS'
       universeId: a.string(),
       pov: a.enum(['THIRD_PERSON', 'SECOND_PERSON', 'FIRST_PERSON', 'MULTIPLE_POV']),
       narrationType: a.enum(['AI', 'HUMAN', 'MIXED']),
@@ -378,11 +491,13 @@ Comment: a
       index('liveTagId').sortKeys(['publishedAt']).name('byLiveTagAndPublishedAt'),
       index('liveTagId').sortKeys(['numListens']).name('byLiveTagAndListens'),
       index('liveTagId').sortKeys(['duration']).name('byLiveTagAndDuration'),
+      index('liveYear').sortKeys(['publishedAt']).name('byLiveYearAndPublishedAt'),
       index('authorId').sortKeys(['publishedAt']).name('byAuthorAndPublishedAt'),
       index('universeId').sortKeys(['publishedAt']).name('byUniverseAndPublishedAt'),
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -473,19 +588,26 @@ Comment: a
       description: a.string(),
       useHeroLayout: a.boolean().default(false),
       isErotic: a.boolean().default(false),
-      // What kind of tag this is, beyond genre. Absent = ordinary genre tag. First value: 'setting'
-      // (where a story takes place). No index yet: adding a GSI makes Amplify delete and recreate the table
-      // (all rows lost), so an index here needs a backup-and-restore plan first (see handoff section 36).
+      latestStoryAt: a.datetime(),   // publish date of the newest live story with this tag. Written by tag-insights (every 3h), only when it changes.
+      // What kind of tag this is, beyond genre. Absent = ordinary genre tag. Values: 'setting' (where a story
+      // takes place), 'mood' (what the listener is in the mood for; drives the daily picker), 'tone' (how the
+      // story reads), 'universe' (a shared world). Indexed (byTypeAndName, byTypeAndOrder) so the CMS and the app can
+      // list the tags of one type. Both indexes are sparse: genre tags have no type and are not in them.
       tagType: a.string(),
+      sortOrder: a.integer(),        // order within its type (moods in the picker, lowest first)
+      pickerEnabled: a.boolean(),    // mood tags: false hides it from the picker (null counts as on)
       stories: a.hasMany('StoryTag', 'tagId'),
       
     })
     .secondaryIndexes(index => [
       index('searchPk').sortKeys(['nameLower']).name('byName'),
       index('primaryFlag').sortKeys(['nameLower']).name('byPrimaryAndName'),
+      index('tagType').sortKeys(['nameLower']).name('byTypeAndName'),
+      index('tagType').sortKeys(['sortOrder']).name('byTypeAndOrder'),
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -503,6 +625,7 @@ Comment: a
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -529,6 +652,11 @@ Comment: a
     pushToken: a.string().required(),
     platform:  a.string().required(),  // 'ios' | 'android'
     updatedAt: a.datetime(),
+    // Per-kind push preferences for this device. Plain fields (no index), so they never recreate the table.
+    muteAuthors: a.boolean(),          // UNUSED since Nov 18 (author pushes are switched per author on UserFollowedAuthor.notify); kept only so older builds still validate
+    lastAuthorPushStoryId: a.string(), // the last story this device was sent an author push for; written by notify-new-story so a repeated delivery of the same story is skipped
+    lastNarratorPushStoryId: a.string(), // same, for the narrator push; written by notify-new-story
+    lastGenrePushAt: a.datetime(),     // when this person last got a genre push; written by notify-new-story to cap them at one a day
   })
   .secondaryIndexes(index => [
     index('userId').name('byUserId'),
@@ -542,15 +670,20 @@ Comment: a
     .model({
       storyId: a.string().required(),
       narratorId: a.string().required(),
+      liveNarratorId: a.string(),   // = narratorId while the story is live, otherwise absent (sparse). Maintained by tag-index-sync.
+      publishedAt: a.datetime(),    // copy of Story.publishedAt (sort key for the live-narrator index)
       story: a.belongsTo('Story', 'storyId'),
       narrator: a.belongsTo('Narrator', 'narratorId'),
     })
     .secondaryIndexes(index => [
       index('storyId').name('byStoryId'),
       index('narratorId').name('byNarratorId'),
+      // "Live stories of a narrator, newest first" (the narrator page), the same way Story has byAuthorAndPublishedAt.
+      index('liveNarratorId').sortKeys(['publishedAt']).name('byLiveNarratorAndPublishedAt'),
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -570,6 +703,7 @@ Comment: a
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
@@ -600,8 +734,270 @@ Comment: a
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
+
+  // ── AppSetting: a few app-wide settings, edited in the CMS ─────────────────
+  // One row per setting; the id is the setting's name. Currently 'premiumFreeUntil': an ISO date; the free
+  // Premium offer (claimFreePremium) can be claimed until then, and is closed when the row is missing.
+  // A handful of rows (tens at most), read by key.
+  AppSetting: a
+    .model({
+      id: a.id().required(),
+      value: a.string(),
+      note: a.string(),
+    })
+    .authorization(allow => [
+      allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
+      allow.group('admin').to(['create', 'update', 'delete', 'read']),
+    ]),
+
+  // ── PremiumAudio: the audio files of premium stories (one row per file, id = the file path, e.g. stories/audio/x.mp3) ──
+  // Kept in step with Story.isPremium and Story.audioUri by the tag-index-sync stream function. The audio-links function
+  // looks up just the files a request names (a direct read by key, no index), and only signs a premium file for someone
+  // with Premium. A separate small table on purpose: adding an index to Story would delete and recreate that table.
+  PremiumAudio: a
+    .model({
+      id: a.id().required(),
+      storyId: a.string(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+
+  // ── PremiumClaim: who has used the free Premium offer (one row per person, id = their user id) ──
+  // Written only by the claim-free-premium function (conditionally, so it can happen once). Nobody reads or
+  // writes it from the app; the claim result comes back from the mutation.
+  PremiumClaim: a
+    .model({
+      id: a.id().required(),
+      claimedAt: a.string(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read', 'delete']),
+    ]),
+
+  // ── FreeStory: each person's one free story (one row per person, id = their user id) ──
+  // Written only by the audio-links function (when they press play on a story with their slot open) and the free-story
+  // function (finish / release). Nobody reads or writes it from the app; the app asks the freeStory mutation instead.
+  // See functions/free-story/core.ts for the rule. Times are milliseconds since 1970.
+  FreeStory: a
+    .model({
+      id: a.id().required(),
+      storyId: a.string(),
+      audioPath: a.string(),
+      startedAt: a.float(),
+      finishedAt: a.float(),
+      releaseCount: a.integer(),
+      lastReleaseAt: a.float(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read', 'delete']),
+    ]),
+
+  // ── ListenMonth / ListenDay: the listening record the Creator Pool is calculated from (see functions/listen-report) ──
+  // ListenMonth: one row per person, story and month. id = `${userId}#${storyId}#${month}` (month = "2026-12", UTC).
+  // `sittings` is JSON text: sitting id to seconds played. Written only by the listen-report function; the monthly calculation
+  // reads every row of a month with a scan (no month index on purpose: one month value would be a hot partition).
+  // The byUserId index lets account deletion remove a person's rows (user-cleanup).
+  ListenMonth: a
+    .model({
+      id: a.id().required(),
+      userId: a.string().required(),
+      storyId: a.string().required(),
+      month: a.string().required(),
+      sittings: a.string(),
+      totalSeconds: a.integer(),
+      version: a.integer(),
+      expiresAt: a.integer(),   // table TTL attribute (epoch seconds): about 14 months after the month the row belongs to
+    })
+    .secondaryIndexes(index => [
+      index('userId').name('byUserId'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  // CarListenState: where a person's car playback of one story was at its last 15-second tick, so the next tick can tell how much
+  // was really listened (see functions/car-progress/ticks.ts, specs section 87). id = `${userId}#${storyId}`. expiresAt is the
+  // table TTL (epoch seconds): rows vanish about two days after the last tick. Written only by the car-progress function.
+  CarListenState: a
+    .model({
+      id: a.id().required(),
+      userId: a.string().required(),
+      storyId: a.string().required(),
+      lastTs: a.float(),          // device clock of the last tick, milliseconds (too big for a 32-bit integer)
+      lastPos: a.float(),
+      sittingId: a.string(),
+      seconds: a.float(),
+      reported: a.integer(),
+      expiresAt: a.integer(),
+    })
+    .secondaryIndexes(index => [
+      index('userId').name('byUserId'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  // ListenDay: seconds a person has had counted today (all stories), id = `${userId}#${day}`. Limits one person to 16 hours a
+  // day. expiresAt (epoch seconds) is the table TTL attribute, so rows disappear on their own after about 3 days.
+  ListenDay: a
+    .model({
+      id: a.id().required(),
+      seconds: a.integer(),
+      expiresAt: a.integer(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+
+  // ── StoryPoolMonth / PoolApplied: Creator Pool running totals (see functions/pool-aggregator, specs section 86) ──
+  // StoryPoolMonth: one row per story and month. id = `${storyId}#${month}`. qualified = qualified listens (each listener counted at most
+  // 3 sittings per story per month), seconds = total listened. Written only by pool-aggregator. byMonth lets the month-end run read
+  // one month without touching listener rows. PoolApplied: "this batch was applied" markers (exactly-once); they expire by TTL.
+  StoryPoolMonth: a
+    .model({
+      id: a.id().required(),
+      storyId: a.string().required(),
+      month: a.string().required(),
+      qualified: a.integer(),
+      seconds: a.integer(),
+    })
+    .secondaryIndexes(index => [
+      index('month').sortKeys(['storyId']).name('byMonth'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  PoolApplied: a
+    .model({
+      id: a.id().required(),
+      expiresAt: a.integer(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+
+  // ── Creator Pool: payees and monthly runs (see functions/creator-pool and specs section 86) ──
+  // CreatorPayee: a person or company paid from the pool. Holds NO tax numbers or bank details (those stay with the payout provider),
+  // only whether they are in place.
+  CreatorPayee: a
+    .model({
+      id: a.id().required(),
+      name: a.string().required(),
+      authorId: a.string(),
+      email: a.string(),
+      agreementSignedAt: a.string(),
+      taxOnFile: a.boolean().default(false),
+      payoutReady: a.boolean().default(false),
+      note: a.string(),
+      loginEmail: a.string(),     // portal login (set by the creatorAdmin invite action)
+      invitedAt: a.string(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['create', 'update', 'delete', 'read']),
+    ]),
+  // CreatorLogin: which payee a portal sign-in belongs to. id = the Cognito user's sub. Written only by the creatorAdmin function.
+  CreatorLogin: a
+    .model({
+      id: a.id().required(),
+      payeeId: a.string().required(),
+      email: a.string(),
+      invitedAt: a.string(),
+    })
+    .secondaryIndexes(index => [index('payeeId').name('byPayee')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
+  // PayeeStory: the stories a payee is paid for (id = payeeId#storyId), so the portal finds a creator's stories without scanning
+  // the Story table. Kept in step with Story.poolPayeeId in one transaction by the creatorAdmin function.
+  PayeeStory: a
+    .model({
+      id: a.id().required(),
+      payeeId: a.string().required(),
+      storyId: a.string().required(),
+    })
+    .secondaryIndexes(index => [index('payeeId').name('byPayee')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
+  // PoolRun: one per month (id = "2026-11"). status: computing -> draft -> approved. Written only by the creatorPool function.
+  // Money is in whole cents (floats hold whole numbers exactly far beyond any real amount).
+  PoolRun: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      status: a.string().required(),
+      netRevenueCents: a.float(),
+      poolBp: a.integer(),
+      poolCents: a.float(),
+      totalUnits: a.float(),
+      runtsKeepsCents: a.float(),
+      unallocatedCents: a.float(),
+      storyCount: a.integer(),
+      payeeCount: a.integer(),
+      computedAt: a.string(),
+      approvedAt: a.string(),
+      approvedBy: a.string(),
+    })
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  PoolStoryLine: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      storyId: a.string().required(),
+      payeeId: a.string(),
+      audioBy: a.string(),
+      qualified: a.float(),
+      weightUnits: a.float(),
+      amountCents: a.float(),
+    })
+    .secondaryIndexes(index => [
+      index('month').sortKeys(['storyId']).name('byMonth'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  PoolStatement: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      payeeId: a.string().required(),
+      earnedCents: a.float(),
+      carriedInCents: a.float(),
+      payableCents: a.float(),
+      status: a.string(),                 // payable | carried | held
+      heldReasons: a.string().array(),
+      carriedOutCents: a.float(),
+      storyIds: a.string().array(),
+    })
+    .secondaryIndexes(index => [
+      index('month').sortKeys(['payeeId']).name('byMonth'),
+      index('payeeId').sortKeys(['month']).name('byPayee'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+
+  // Payout: one record per statement actually paid (id = statement id, "2026-11#payeeId"). Written only by the creatorPool function.
+  // Voided payments are kept, marked, never deleted. Money is in whole cents.
+  Payout: a
+    .model({
+      id: a.id().required(),
+      month: a.string().required(),
+      payeeId: a.string().required(),
+      amountCents: a.float(),
+      method: a.string(),                 // paypal | wise | bank | other
+      reference: a.string(),
+      paidOn: a.string(),                 // YYYY-MM-DD, the day the money was sent
+      recordedAt: a.string(),
+      recordedBy: a.string(),
+      voidedAt: a.string(),
+      voidedBy: a.string(),
+      voidReason: a.string(),
+      history: a.string().array(),        // earlier voided records of this statement (JSON)
+    })
+    .secondaryIndexes(index => [index('payeeId').sortKeys(['month']).name('byPayee')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
 
   // ── StoryListenDay ────────────────────────────────────────────────────────
   // Plays per story per UTC day (id = `${day}#${storyId}`, day = YYYY-MM-DD). listens-aggregator adds to it
@@ -634,6 +1030,7 @@ Comment: a
     })
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['read']),
     ]),
 
@@ -670,6 +1067,7 @@ Comment: a
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['read']),
     ]),
 
@@ -680,6 +1078,8 @@ Comment: a
       tagId: a.string().required(),
       liveTagId: a.string(),      // = tagId while the story is live, otherwise absent (sparse). Maintained by tag-index-sync.
       publishedAt: a.datetime(),  // copy of Story.publishedAt (sort key for the live-tag index)
+      durationBand: a.integer(),  // floor(Story.duration / 900): the story's length in 15-minute steps. Maintained by tag-index-sync.
+      liveTagBand: a.string(),    // `${tagId}#${durationBand}` while the story is live, otherwise absent (sparse). Maintained by tag-index-sync.
       story: a.belongsTo('Story', 'storyId'),
       tag: a.belongsTo('Tag', 'tagId'),
     })
@@ -687,9 +1087,11 @@ Comment: a
       index('storyId').name('byStoryId'),
       index('tagId').name('byTagId'),
       index('liveTagId').sortKeys(['publishedAt']).name('byLiveTagAndPublishedAt'),
+      index('liveTagBand').sortKeys(['publishedAt']).name('byLiveTagBandAndPublishedAt'),
     ])
     .authorization(allow => [
       allow.authenticated().to(['read']),
+      allow.guest().to(['read']),
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
   incrementListenCount: a
@@ -742,9 +1144,9 @@ Comment: a
   // Signed 7-day CDN links for story audio (see functions/audio-links). Returns JSON: { expiresAt, links: [{ path, url }] }.
   getAudioLinks: a
     .mutation()
-    .arguments({ paths: a.string().array().required() })
+    .arguments({ paths: a.string().array().required(), storyIds: a.string().array(), startStoryId: a.string() })
     .returns(a.string())
-    .authorization(allow => [allow.authenticated()])
+    .authorization(allow => [allow.authenticated(), allow.guest()])
     .handler(a.handler.function(audioLinks)),
   // A 30-day "car pass" for the player library's own progress posts while the app is closed in a car (see functions/car-pass).
   getCarPass: a
@@ -758,6 +1160,48 @@ Comment: a
     .returns(a.boolean())
     .authorization(allow => [allow.authenticated()])
     .handler(a.handler.function(deleteAccount)),
+  // The signed-in person's free story: action 'status', 'finish' or 'release' (see functions/free-story). Returns JSON.
+  freeStory: a
+    .mutation()
+    .arguments({ action: a.string().required(), storyId: a.string() })
+    .returns(a.string())
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(freeStory)),
+  // The app reports how long a sitting of a story has played, in total so far (see functions/listen-report). Returns true when accepted.
+  reportListening: a
+    .mutation()
+    .arguments({ storyId: a.string().required(), sittingId: a.string().required(), seconds: a.integer().required() })
+    .returns(a.boolean())
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(listenReport)),
+  // Admins only: action 'run' (calculate the draft for a closed month from the net revenue, in whole cents) or 'approve' (lock a draft).
+  // Returns JSON. See functions/creator-pool and specs section 86.
+  // Admin actions for the creator portal: action 'invite' (payeeId, email) or 'setStoryPayee' (storyId, payeeId, audioBy).
+  creatorAdmin: a
+    .mutation()
+    .arguments({ action: a.string().required(), payeeId: a.string(), email: a.string(), storyId: a.string(), audioBy: a.string() })
+    .returns(a.string())
+    .authorization(allow => [allow.group('admin')])
+    .handler(a.handler.function(creatorAdmin)),
+  // A creator's own earnings, for the creator portal. Returns JSON.
+  creatorPortal: a
+    .query()
+    .returns(a.string())
+    .authorization(allow => [allow.group('creator')])
+    .handler(a.handler.function(creatorPortal)),
+  creatorPool: a
+    .mutation()
+    .arguments({ action: a.string().required(), month: a.string(), netRevenueCents: a.float(), poolBp: a.integer(), payeeId: a.string(), method: a.string(), reference: a.string(), paidOn: a.string(), reason: a.string() })
+    .returns(a.string())
+    .authorization(allow => [allow.group('admin')])
+    .handler(a.handler.function(creatorPool)),
+  // The signed-in user claims 3 free months of Premium, once, while the offer is open (see functions/claim-free-premium).
+  // Returns 'granted', 'already_claimed' or 'offer_closed'.
+  claimFreePremium: a
+    .mutation()
+    .returns(a.string())
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(claimFreePremium)),
 });
 
 
@@ -767,6 +1211,7 @@ Comment: a
 
 export type Schema = ClientSchema<typeof schema>;
 
+// Guests (not signed in) can read the public catalog only. Everything personal stays signed-in only.
 export const data = defineData({
   schema,
   authorizationModes: {

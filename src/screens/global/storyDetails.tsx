@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { SkeletonStoryPage } from '../../components/common/Skeleton';
-import { View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, FlatList, KeyboardAvoidingView, Keyboard, Platform, ActivityIndicator, Share, Image } from 'react-native';
+import { Skeleton, SkeletonStoryPage } from '../../components/common/Skeleton';
+import { View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, FlatList, KeyboardAvoidingView, Keyboard, Platform, ActivityIndicator, Image } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import Button from '@/components/common/Button';
 import { TextInput } from '@/components/common/AppTextInput';
@@ -12,7 +12,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useIsLocked }   from '../../hooks/useIsLocked';
 import PaywallModal      from '../../components/common/PaywallModal';
-import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
 
 import Animated, {
     useSharedValue,
@@ -28,7 +27,6 @@ import Animated, {
     Easing,
 } from 'react-native-reanimated';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 
 import { formatRelative, parseISO } from 'date-fns';
 import TimeConversion from '../../components/functions/TimeConversion';
@@ -40,11 +38,13 @@ import PinButton    from '../../components/common/PinButton';
 import RatingModal  from '../../features/audio/RatingModal';
 import MoreLikeThis from '../../components/story/MoreLikeThis';
 import Reveal from '../../components/common/Reveal';
+import PreviewButton from '../../components/story/PreviewButton';
 
 import { spacing } from '../../theme/spacing';
 import { useApp }  from '@/context/AppContext';
 
 import { useStory }      from '../../hooks/queries/useStories';
+import { useTagsByIds }  from '../../hooks/queries/useTagHome';
 import { useAuthor }     from '../../hooks/queries/useAuthors';
 import { useStoryImage } from '../../hooks/queries/useStoryImage';
 import { generateClient } from 'aws-amplify/data';
@@ -54,11 +54,14 @@ import { Analytics } from '@/lib/analytics';
 
 import { useStoryProgress } from '../../hooks/queries/useStoryProgressMap';
 import { useStoryNarratorNames } from '../../hooks/queries/useStoryNarratorNames';
+import NarratorLine from '../../components/story/NarratorLine';
 import { fetchAllPages } from '../../lib/paginate';
 import { findFinished } from '../../lib/userStoryLookups';
 import { useUniverse } from '../../hooks/queries/useUniverse';
-import { getDurationDisplay, formatNarratorDisplay, getSpiceDisplay } from '../../lib/storyDisplay';
-import { STORY_FORMATS, POV_OPTIONS, TONES, CONTENT_WARNINGS } from '../../constants/storyMetadata';
+import { useIsGuest } from '../../lib/dataAccess';
+import { askForAccount } from '../../lib/requireAccount';
+import { getDurationDisplay, getSpiceDisplay } from '../../lib/storyDisplay';
+import { STORY_FORMATS, POV_OPTIONS, CONTENT_WARNINGS } from '../../constants/storyMetadata';
 
 
 
@@ -81,12 +84,17 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import { shareStory } from '@/lib/shareStory';
+import Icon from '@/components/common/Icon';
+import TagPill from '@/components/common/TagPill';
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const { width, height } = Dimensions.get('window');
-const HERO_HEIGHT            = 340;
+// Phones keep the 340 hero. On a tablet the same height would crop the artwork into a thin wide strip, so the
+// hero grows with the width (5:3), up to 480.
+const HERO_HEIGHT            = width >= 600 ? Math.min(Math.round(width * 0.6), 480) : 340;
 const HEADER_THRESHOLD_START = HERO_HEIGHT - 120;
 const HEADER_THRESHOLD_END   = HERO_HEIGHT - 60;
 
@@ -109,12 +117,20 @@ const REACTION_EMOJIS: Record<string, string> = {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-    const StatPill = ({ icon, value, color }: { icon: any; value: string; color?: string }) => (
-        <View style={styles.statPill}>
-            <FontAwesome5 name={icon} size={iconSize.xs} color={color ?? colors.textSecondary} iconStyle="solid" />
-            <Text style={[styles.statText, color ? { color } : null]}>{value}</Text>
-        </View>
-    );
+    // A gray info chip. With onPress it is tappable (same look), for example the published year.
+    const StatPill = ({ icon, value, color, onPress, label, hint }: { icon: any; value: string; color?: string; onPress?: () => void; label?: string; hint?: string }) => {
+        const body = (
+            <View style={styles.statPill}>
+                <Icon name={icon} size={iconSize.xs} color={color ?? colors.textSecondary} />
+                <Text style={[styles.statText, color ? { color } : null]}>{value}</Text>
+            </View>
+        );
+        return onPress ? (
+            <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label ?? value} accessibilityHint={hint}>
+                {body}
+            </TouchableOpacity>
+        ) : body;
+    };
 
     const ActionBtn = ({
         onPress, children,
@@ -127,27 +143,8 @@ const REACTION_EMOJIS: Record<string, string> = {
         </TouchableOpacity>
     );
 
-    const TagChip = ({
-        name,
-        onPress,
-        isErotic = false,
-    }: {
-        name:      string;
-        onPress:   () => void;
-        isErotic?: boolean;
-    }) => (
-        <TouchableOpacity
-            onPress={onPress}
-            activeOpacity={0.7}
-            style={[styles.tagChip, isErotic && styles.tagChipErotic]}
-            accessibilityRole="button"
-            accessibilityLabel={`Tag ${name}`}
-            accessibilityHint="Opens stories with this tag"
-        >
-            <Text style={[styles.tagChipText, isErotic && styles.tagChipTextErotic]}>
-                #{name}
-            </Text>
-        </TouchableOpacity>
+    const TagChip = ({ name, onPress, isErotic = false, kind = 'tag' }: { name: string; onPress: () => void; isErotic?: boolean; kind?: 'tag' | 'mood' }) => (
+        <TagPill name={name} onPress={onPress} erotic={isErotic} kind={kind} />
     );
 
     const CommentItem = ({
@@ -193,7 +190,7 @@ const REACTION_EMOJIS: Record<string, string> = {
         <View style={styles.commentCard}>
             <View style={styles.commentHeader}>
             <View style={styles.commentAvatar}>
-                <FontAwesome5 name="user" size={iconSize.sm} color={colors.textTertiary} iconStyle="solid" />
+                <Icon name="user" size={iconSize.sm} color={colors.textTertiary} />
             </View>
             <View style={{ flex: 1 }}>
                 <Text style={styles.commentUser}>{item.userName ?? 'Anonymous'}</Text>
@@ -213,7 +210,7 @@ const REACTION_EMOJIS: Record<string, string> = {
                     accessibilityRole="button"
                     accessibilityLabel={`Report or block ${item.userName ?? 'this commenter'}`}
                 >
-                    <FontAwesome5 name="ellipsis-h" size={iconSize.sm} color={colors.textStrong} iconStyle="solid" />
+                    <Icon name="ellipsis-h" size={iconSize.sm} color={colors.textStrong} />
                 </TouchableOpacity>
             )}
             </View>
@@ -251,7 +248,8 @@ const StoryScreen = ({ navigation }: any) => {
     // Per-story, index-backed (byStoryId) — never loads the Narrator table.
     const { data: storyNarratorNames = [] } = useStoryNarratorNames(storyID);
 
-    const narratorDisplay = formatNarratorDisplay(storyNarratorNames);
+    // The story carries its narrator names (saved by the CMS), so the line shows with the story; the lookup is the fallback.
+    const savedNarrators = (story?.narratorNames ?? []).filter((n): n is string => !!n);
     const durationDisplay = getDurationDisplay(
         story?.duration ?? 0,
         progress?.status ?? 'none',
@@ -265,11 +263,23 @@ const StoryScreen = ({ navigation }: any) => {
 
     // ── Story tags ────────────────────────────────────────────────────────────
     const [storyTags, setStoryTags] = useState<any[]>([]);
+    // False until the story's tags have been looked up, so the tag sections hold their place (placeholders) instead
+    // of popping in later and pushing the page down.
+    const [tagsReady, setTagsReady] = useState(false);
+    useEffect(() => { setTagsReady(false); setStoryTags([]); }, [storyID]);
 
      const primaryTag = storyTags.find((t: any) => t.id === story?.primaryTagId) ?? storyTags[0] ?? null;
      const isLocked   = useIsLocked(story, primaryTag);
-    const primaryTagPill   = storyTags.find((t: any) => t.id === story?.primaryTagId) ?? null;
-    const secondaryTagPill = storyTags.find((t: any) => t.id === story?.secondaryTagId) ?? null;
+    // Mood, tone and world are tags of their own type: shown apart from the genre-style tags.
+    const moodTone   = storyTags.filter((t: any) => t.tagType === 'mood' || t.tagType === 'tone');
+    const worldTag   = storyTags.find((t: any) => t.tagType === 'universe') ?? null;
+    const settingTags = storyTags.filter((t: any) => t.tagType === 'setting');
+    const otherTags  = storyTags.filter((t: any) => !t.tagType);
+    // Pills come from two cached tag lookups (usually already cached from the tile that opened this screen), so they
+    // show with the story instead of after the whole link chain below.
+    const pillTags = useTagsByIds([story?.primaryTagId, story?.secondaryTagId].filter(Boolean) as string[]);
+    const primaryTagPill   = pillTags.find((t: any) => t.id === story?.primaryTagId) ?? storyTags.find((t: any) => t.id === story?.primaryTagId) ?? null;
+    const secondaryTagPill = pillTags.find((t: any) => t.id === story?.secondaryTagId) ?? storyTags.find((t: any) => t.id === story?.secondaryTagId) ?? null;
     const [showPaywall, setShowPaywall] = useState(false);
 
 
@@ -299,6 +309,8 @@ const StoryScreen = ({ navigation }: any) => {
                 }
             } catch (e) {
                 console.log('Error fetching story tags:', e);
+            } finally {
+                setTagsReady(true);
             }
         }
         fetchTags();
@@ -351,11 +363,7 @@ const StoryScreen = ({ navigation }: any) => {
     };
 
     const handleShare = async () => {
-        await Share.share({
-            message: `Check out "${story?.title}" on Runts: https://tinkermedia.net/runts/story/${story?.id}`,
-            url: `https://tinkermedia.net/runts/story/${story?.id}`, // iOS only
-            title: story?.title ?? 'Runts',
-        });
+        await shareStory(story?.id ?? '', story?.title);
         Analytics.storyShared({ storyId: story?.id ?? '', title: story?.title ?? '' });
     };
 
@@ -370,6 +378,7 @@ const focus = useRef<TextInput>(null);
 // the scroll view below); this then scrolls the box into the visible part, because the scroll position alone
 // would leave it just under the keyboard.
 const pageScrollRef = useRef<any>(null);
+
 const commentBoxRef = useRef<View>(null);
 const scrollCommentIntoView = () => {
   setTimeout(() => {
@@ -391,6 +400,7 @@ const {
   isFetchingNextPage: loadingMoreComments,
 } = useComments(storyID);
 const comments = React.useMemo(() => commentPages?.pages.flatMap(p => p.items) ?? [], [commentPages]);
+const guest = useIsGuest();
 const { mutate: postComment,   isPending: posting   } = usePostComment();
 const { mutate: updateComment, isPending: updating  } = useUpdateComment();
 const { mutate: deleteComment                        } = useDeleteComment();
@@ -485,6 +495,13 @@ const handleDelete = (id: string) => {
         onScroll: (e) => { scrollY.value = e.contentOffset.y; },
     });
 
+    // Tapping a suggested story opens this same screen with another story: start at the top, not where the last one
+    // was left, and reset the scroll value too so the sticky header does not stay showing until the next scroll.
+    useEffect(() => {
+        scrollY.value = 0;
+        pageScrollRef.current?.scrollTo({ y: 0, animated: false });
+    }, [storyID, scrollY]);
+
     const headerStyle = useAnimatedStyle(() => ({
         opacity: interpolate(
             scrollY.value,
@@ -547,6 +564,18 @@ const handleDelete = (id: string) => {
         );
     }
 
+    // ── Not found: a deleted story or a link with a wrong id ──────────────────
+    if (!story) {
+        return (
+            <View style={[styles.root, { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 }]}>
+                <StatusBar style="light" />
+                <CloseButton navigation={navigation} backdrop />
+                <Text style={{ color: colors.textPrimary, fontSize: fontSizes.subtitle, textAlign: 'center', marginBottom: 8 }}>This story isn't available</Text>
+                <Text style={{ color: colors.grayAA, fontSize: fontSizes.small, textAlign: 'center' }}>It may have been removed, or the link may be wrong.</Text>
+            </View>
+        );
+    }
+
     // ── Render ────────────────────────────────────────────────────────────────
     return (
         <View style={styles.root}>
@@ -571,7 +600,7 @@ const handleDelete = (id: string) => {
                     style={[styles.stickyHeader, headerStyle, { paddingTop: insets.top }]}
                     pointerEvents={headerInteractive ? 'auto' : 'none'}
                 >
-                    <CloseButton navigation={navigation} />
+                    <CloseButton navigation={navigation} backdrop />
                 <Animated.Text style={[styles.stickyTitle, headerTitleStyle]} numberOfLines={1}>
                     {story?.title}
                 </Animated.Text>
@@ -618,21 +647,27 @@ const handleDelete = (id: string) => {
                         accessibilityLabel={`Author ${author?.name ?? ''}`}
                         accessibilityHint="Opens author page"
                     >
-                        <FontAwesome5 name="book-open" size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
+                        <Icon name="book-open" weight="fill" size={iconSize.xs} color={colors.textSecondary} />
                         <Text style={styles.author}>{author?.name ?? ''}</Text>
                     </TouchableOpacity>
 
-                    {narratorDisplay ? (
-                        <View style={[styles.authorRow, { marginTop: 4 }]}>
-                            <FontAwesome5 name="microphone" size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
-                            <Text style={styles.author}>{narratorDisplay}</Text>
-                        </View>
-                    ) : null}
+                    <NarratorLine
+                        storyId={storyID}
+                        savedNames={savedNarrators.length ? savedNarrators : storyNarratorNames}
+                        onOpenNarrator={(id) => navigation.navigate('NarratorDetails', { id })}
+                        textStyle={styles.author}
+                        containerStyle={[styles.authorRow, { marginTop: 4 }]}
+                    />
                 </View>
 
                     {/* Primary + secondary tag, same pill as the story tiles */}
-                    {(primaryTagPill || secondaryTagPill) ? (
+                    {(story?.primaryTagId || story?.secondaryTagId || primaryTagPill || secondaryTagPill) ? (
                         <View style={styles.tilePillRow}>
+                            {!(primaryTagPill || secondaryTagPill) && (
+                                <View style={[styles.tilePill, { opacity: 0 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                                    <Text style={styles.tilePillText}>Genre</Text>
+                                </View>
+                            )}
                             {[primaryTagPill, secondaryTagPill].filter(Boolean).map((tag: any) => (
                                 <TouchableOpacity
                                     key={tag.id}
@@ -690,8 +725,9 @@ const handleDelete = (id: string) => {
                                         accessibilityLabel={userRating ? `Your rating ${userRating.rating} out of 10` : 'Rate this story'}
                                         accessibilityHint="Opens the rating form"
                                     >
-                                        <MaterialDesignIcons
-                                            name={userRating ? 'account-star' : 'account-star-outline'}
+                                        <Icon
+                                            name="star"
+                                            weight={userRating ? 'fill' : 'regular'}
                                             size={24}
                                             color={colors.gold}
                                         />
@@ -702,7 +738,7 @@ const handleDelete = (id: string) => {
 )}
 
                            <TouchableOpacity onPress={handleShare} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Share story" hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
-                                <FontAwesome5 name="share" size={22} color={colors.textPrimary} iconStyle="solid" />
+                                <Icon name="share" size={22} color={colors.textPrimary} />
                             </TouchableOpacity>
                         </View>
 
@@ -735,7 +771,18 @@ const handleDelete = (id: string) => {
                                 <Text style={styles.universeDot}>·</Text>
                             ) : null}
                             {universe?.name ? (
-                                <Text style={styles.universeText}>{universe.name}</Text>
+                                <TouchableOpacity
+                                    disabled={!worldTag}
+                                    activeOpacity={0.7}
+                                    onPress={() => worldTag && navigation.navigate('TagHomeScreen', { id: worldTag.id, name: worldTag.name })}
+                                    style={styles.worldTap}
+                                    accessibilityRole={worldTag ? 'button' : 'text'}
+                                    accessibilityLabel={`World: ${universe.name}`}
+                                    accessibilityHint={worldTag ? 'Opens stories in this world' : undefined}
+                                >
+                                    <Text style={styles.worldLabel}>World:</Text>
+                                    <Text style={styles.universeText}>{universe.name}</Text>
+                                </TouchableOpacity>
                             ) : null}
                             {universe?.name && story?.sequenceNumber ? (
                                 <Text style={styles.universeDot}>·</Text>
@@ -746,17 +793,24 @@ const handleDelete = (id: string) => {
                         </View>
                     ) : null}
 
-                    {/* Story Format / Story Tone / POV — pills, same style as numListens */}
-                    {(story?.storyFormat || story?.tone || story?.pov) ? (
+                    {/* Story Format / POV — pills, same style as numListens (tone is a tag now, shown under Mood and tone) */}
+                    {(story?.storyFormat || story?.pov || story?.publishedYear) ? (
                         <View style={styles.statsRow}>
                             {story?.storyFormat ? (
                                 <StatPill icon="book" value={STORY_FORMATS[story.storyFormat] ?? story.storyFormat} />
                             ) : null}
-                            {story?.tone ? (
-                                <StatPill icon="theater-masks" value={TONES[story.tone] ?? story.tone} />
-                            ) : null}
                             {story?.pov ? (
                                 <StatPill icon="eye" value={POV_OPTIONS[story.pov] ?? story.pov} />
+                            ) : null}
+                            {/* Published year: the same gray chip as the others, tappable; opens every story from that year (served by Story.liveYear, not a tag) */}
+                            {story?.publishedYear ? (
+                                <StatPill
+                                    icon="calendar"
+                                    value={String(story.publishedYear)}
+                                    label={`Published ${story.publishedYear}`}
+                                    hint="Opens stories published this year"
+                                    onPress={() => navigation.navigate('YearStories', { year: story.publishedYear, erotic: story?.isErotic === 'true' })}
+                                />
                             ) : null}
                         </View>
                     ) : null}
@@ -765,18 +819,53 @@ const handleDelete = (id: string) => {
 
                  
 
+                    {/* Preview: a short clip played right here (no track player) */}
+                    {story?.audioUri ? (
+                        <PreviewButton story={story} isErotic={story?.isErotic === 'true'} />
+                    ) : null}
+
                     {/* Summary */}
                     {story?.summary ? (
                         <Text style={styles.summary}>{story.summary}</Text>
                     ) : null}
 
-                     {/* Tags */}
-                                        {/* Tags */}
-                    {storyTags.length > 0 && (
+                    {/* While the tags load, hold their place so nothing shifts when they arrive. */}
+                    {!tagsReady && (
+                        <View style={styles.tagsSection} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                            <Skeleton width={120} height={14} style={{ marginBottom: 12 }} />
+                            <View style={styles.tagsWrap}>
+                                <Skeleton width={110} height={36} radius={radius.xl} />
+                                <Skeleton width={90} height={36} radius={radius.xl} />
+                            </View>
+                            <Skeleton width={60} height={14} style={{ marginTop: 28, marginBottom: 12 }} />
+                            <View style={styles.tagsWrap}>
+                                <Skeleton width={90} height={36} radius={radius.xl} />
+                                <Skeleton width={120} height={36} radius={radius.xl} />
+                                <Skeleton width={100} height={36} radius={radius.xl} />
+                            </View>
+                        </View>
+                    )}
+                    {tagsReady && moodTone.length > 0 && (
+                        <View style={styles.tagsSection}>
+                            <Text style={styles.sectionLabel}>Mood and tone</Text>
+                            <View style={styles.tagsWrap}>
+                                {moodTone.map((tag: any) => (
+                                    <TagChip
+                                        key={tag.id}
+                                        kind="mood"
+                                        name={tag.name}
+                                        isErotic={tag.isErotic === true}
+                                        onPress={() => navigation.navigate('TagHomeScreen', { id: tag.id, name: tag.name })}
+                                    />
+                                ))}
+                            </View>
+                        </View>
+                    )}
+                    {tagsReady && otherTags.length > 0 && (
                         <View style={styles.tagsSection}>
                             <Text style={styles.sectionLabel}>Tags</Text>
                             <View style={styles.tagsWrap}>
-                                {storyTags.map((tag: any) => (
+                                {otherTags.map((tag: any) => (
                                     <TagChip
                                         key={tag.id}
                                         name={tag.name}
@@ -785,6 +874,22 @@ const handleDelete = (id: string) => {
                                             id:   tag.id,
                                             name: tag.name,
                                         })}
+                                    />
+                                ))}
+                            </View>
+                        </View>
+                    )}
+
+                    {tagsReady && settingTags.length > 0 && (
+                        <View style={styles.tagsSection}>
+                            <Text style={styles.sectionLabel}>Setting</Text>
+                            <View style={styles.tagsWrap}>
+                                {settingTags.map((tag: any) => (
+                                    <TagChip
+                                        key={tag.id}
+                                        name={tag.name}
+                                        isErotic={tag.isErotic === true}
+                                        onPress={() => navigation.navigate('TagHomeScreen', { id: tag.id, name: tag.name })}
                                     />
                                 ))}
                             </View>
@@ -844,6 +949,16 @@ const handleDelete = (id: string) => {
                     )}
 
                     <View style={styles.separator} />
+{guest ? (
+  <View style={{ marginTop: 4 }}>
+    <Text style={styles.sectionLabel}>Discussion</Text>
+    <Text style={{ color: colors.textSecondary, fontSize: fontSizes.small, lineHeight: 20, marginBottom: 12 }}>
+      Create a free account to read and join the conversation about this story.
+    </Text>
+    <Button label="Create a free account" size="small" onPress={() => askForAccount('join the discussion', story?.id ? { kind: 'story', id: story.id } : undefined)} accessibilityLabel="Create a free account to join the discussion" />
+  </View>
+) : (
+<>
 {/* ── Discussion ── */}
 <Text style={styles.sectionLabel}>
   Discussion{story?.numComments ? ` · ${story.numComments}` : ''}
@@ -895,7 +1010,7 @@ const handleDelete = (id: string) => {
             >
             <View style={[styles.anonCheckbox, postAnonymously && styles.anonCheckboxActive]}>
                 {postAnonymously && (
-                <FontAwesome5 name="check" size={9} color={colors.textOnAccent} iconStyle="solid" />
+                <Icon name="check" size={9} color={colors.textOnAccent} />
                 )}
             </View>
             <Text style={styles.anonLabel}>Post anonymously</Text>
@@ -962,10 +1077,12 @@ const handleDelete = (id: string) => {
     accessibilityLabel="Spoiler warning. Show comments"
     accessibilityHint="Comments may reveal the story"
   >
-    <FontAwesome5 name="exclamation-triangle" size={iconSize.sm} color="#ff8888" iconStyle="solid" />
+    <Icon name="exclamation-triangle" size={iconSize.sm} color={colors.dangerText} />
     <Text style={styles.spoilerTitle}>Spoiler Warning</Text>
     <Text style={styles.spoilerSub}>Tap to view comments</Text>
   </TouchableOpacity>
+)}
+</>
 )}
 
                 </Animated.View>
@@ -975,7 +1092,7 @@ const handleDelete = (id: string) => {
             {/* Back button */}
             {!showRatingModal && (
                 <View style={[styles.backButtonAbsolute, { top: insets.top + 10 }]}>
-                    <CloseButton navigation={navigation} />
+                    <CloseButton navigation={navigation} backdrop />
                 </View>
             )}
 
@@ -1144,7 +1261,9 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 6,
-        marginBottom: 14,
+        // Padding, not margin: the Reveal wrapper around this row can trim a bottom margin, which left the genre
+        // pills touching the row of stats below them.
+        paddingBottom: 18,
     },
     tilePill: {
         backgroundColor:   colors.fill,
@@ -1168,7 +1287,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 14,
         paddingVertical: 6,
         borderRadius: radius.xl,
-        backgroundColor: '#1A4851a5',
+        backgroundColor: colors.tealPanel,
         borderWidth: 0.5,
         borderColor: colors.accentSoft,
     },
@@ -1243,7 +1362,7 @@ const styles = StyleSheet.create({
         marginBottom: 20,
     },
     spoilerTitle: {
-        color: '#ff8888',
+        color: colors.dangerText,
         fontSize: fontSizes.body,
         fontWeight: '700',
     },
@@ -1269,7 +1388,7 @@ const styles = StyleSheet.create({
     commentAvatar: {
         width: 32,
         height: 32,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         backgroundColor: colors.surface3,
         justifyContent: 'center',
         alignItems: 'center',
@@ -1343,7 +1462,7 @@ const styles = StyleSheet.create({
         borderColor:     'rgba(255,124,42,0.5)',
     },
     tagChipTextErotic: {
-        color: '#ff7c2a',
+        color: colors.warning,
     },
     metaLineRow: {
     flexDirection: 'row',
@@ -1373,6 +1492,8 @@ universeText: {
     textTransform: 'uppercase',
     letterSpacing: 0.5,
 },
+worldTap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+worldLabel: { fontSize: fontSizes.small, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.8 },
 universeDot: {
     color: 'rgba(0,255,255,0.4)',
     fontSize: fontSizes.small,
@@ -1386,7 +1507,7 @@ warningChip: {
     borderColor: 'rgba(255,68,68,0.4)',
 },
 warningChipText: {
-    color: '#ff8888',
+    color: colors.dangerText,
     fontSize: fontSizes.small,
 },
 personalRatingPill: {

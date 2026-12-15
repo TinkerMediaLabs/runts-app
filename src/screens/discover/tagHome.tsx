@@ -8,7 +8,6 @@ import { useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import Animated, {
     useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation,
 } from 'react-native-reanimated';
@@ -20,6 +19,7 @@ import { CachedImage } from '../../components/common/CachedImage';
 import StoryTile from '../../components/story/StoryTile';
 import { useStoryImage } from '../../hooks/queries/useStoryImage';
 import TagRowView from '../../components/tag/TagRows';
+import FollowTagButton from '../../components/tag/FollowTagButton';
 
 import { useTag } from '../../hooks/queries/useTagNames';
 import { useTagHome } from '../../hooks/queries/useTagHome';
@@ -29,6 +29,8 @@ import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
 import SectionTitle from '@/components/common/SectionTitle';
+import Icon from '@/components/common/Icon';
+import { useMarkTagSeen } from '../../hooks/queries/useTagFollowing';
 
 const HERO_HEIGHT = 340;
 const HEADER_THRESHOLD_START = HERO_HEIGHT - 120;
@@ -42,6 +44,7 @@ const GenreHome = ({ navigation }: any) => {
     const insets = useSafeAreaInsets();
 
     const { data: tag } = useTag(tagId);
+    useMarkTagSeen(tagId, (tag as any)?.latestStoryAt);
     const { data: heroUri } = useStoryImage(tag?.heroImageUri);
     const home = useTagHome(tagId, tagName ?? '', !!tag?.isErotic);
 
@@ -75,27 +78,29 @@ const GenreHome = ({ navigation }: any) => {
             {heroUri ? (
                 <View style={styles.heroWrapper}>
                     <CachedImage source={{ uri: heroUri }} style={styles.heroImage} resizeMode="cover" />
+                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
                     <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)', '#000']} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
                     <View style={[styles.heroTopRow, { paddingTop: insets.top + 10 }]}>
                         <TouchableOpacity hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} onPress={() => navigation.goBack()}
                             accessibilityRole="button" accessibilityLabel="Go back" style={styles.heroBubble} activeOpacity={0.7}>
-                            <FontAwesome5 name="chevron-left" size={iconSize.sm} color={colors.textPrimary} iconStyle="solid" />
+                            <Icon name="chevron-left" size={iconSize.sm} color={colors.textPrimary} />
                         </TouchableOpacity>
+                        <FollowTagButton tagId={tagId} tagName={tagName ?? ''} variant="bubble" />
                     </View>
                     <Text style={styles.heroTitle}>{(tagName ?? '').toUpperCase()}</Text>
                 </View>
             ) : (
-                <ScreenHeader title={tagName ?? ''} capitalize />
+                <ScreenHeader title={tagName ?? ''} capitalize right={<FollowTagButton tagId={tagId} tagName={tagName ?? ''} />} />
             )}
 
             {!home.ready ? (
                 <SkeletonRows count={7} />
             ) : (
-                <>
+                <View style={styles.contentTop}>
                     {tag?.description ? <Text style={styles.description}>{tag.description}</Text> : null}
                     {!hasStories && (
                         <EmptyState
-                            icon={<FontAwesome5 name="book-open" size={40} color={colors.textSecondary} iconStyle="solid" />}
+                            icon={<Icon name="book-open" size={40} color={colors.textSecondary} />}
                             title={`No stories in ${tagName} yet`}
                             body={home.relatedTags.length > 0 ? 'These genres might be a good place to start.' : 'Check back soon.'}
                         />
@@ -104,7 +109,7 @@ const GenreHome = ({ navigation }: any) => {
                     {listRow && (
                         <SectionTitle text={listTitle} />
                     )}
-                </>
+                </View>
             )}
         </>
     );
@@ -119,7 +124,7 @@ const GenreHome = ({ navigation }: any) => {
                     <Animated.View style={[styles.heroStickyHeader, stickyStyle, { paddingTop: insets.top + 10 }]} pointerEvents="box-none">
                         <TouchableOpacity hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} onPress={() => navigation.goBack()}
                             accessibilityRole="button" accessibilityLabel="Go back" style={styles.heroStickyBackBtn} activeOpacity={0.7}>
-                            <FontAwesome5 name="chevron-left" size={iconSize.md} color={colors.textPrimary} iconStyle="solid" />
+                            <Icon name="chevron-left" size={iconSize.md} color={colors.textPrimary} />
                         </TouchableOpacity>
                         <Text style={styles.heroStickyTitle} numberOfLines={1}>{tagName}</Text>
                         <View style={{ width: 34 }} />
@@ -197,7 +202,10 @@ const styles = StyleSheet.create({
         fontSize: fontSizes.small,
         lineHeight: 20,
         marginHorizontal: spacing.margin,
-        marginBottom: 8,
+        marginBottom: 20,
+    },
+    contentTop: {
+        paddingTop: 20,
     },
     emptyHint: {
         fontSize: fontSizes.small,
@@ -211,7 +219,7 @@ const styles = StyleSheet.create({
     // ── Hero layout (Version 1) ─────────────────────────────────────────────
     heroWrapper: {
         height: 340,
-        justifyContent: 'flex-end',
+        justifyContent: 'center',   // the title is the focal point, in the middle of the image
     },
     heroImage: {
         ...StyleSheet.absoluteFillObject,
@@ -239,12 +247,11 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     heroTitle: {
-        fontSize: 40,
+        fontSize: fontSizes.hero,
         fontWeight: '900',
         color: colors.textPrimary,
         letterSpacing: 1,
         paddingHorizontal: spacing.margin,
-        paddingBottom: 24,
         textAlign: 'center',
     },
         heroStickyHeader: {

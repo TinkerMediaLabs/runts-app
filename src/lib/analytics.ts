@@ -83,6 +83,24 @@ function storyCompleted(props: StoryEventProps): void {
     track('story_completed', { ...props, source: props.source ?? sources.get(props.storyId) });
 }
 
+// Free story rule: how people move through the one free story and the paywall. Used to tune the interval (CMS 'freeStoryIntervalDays').
+function freeStoryStarted(props: { storyId: string; intervalDays?: number }): void {
+    track('free_story_started', props);
+}
+
+function freeStoryFinished(props: { storyId: string }): void {
+    track('free_story_finished', props);
+}
+
+function freeStoryReleased(props: { storyId: string }): void {
+    track('free_story_released', props);
+}
+
+// `waitDays` is the days left until the next free story (0 when it is open), so the funnel shows how long people were waiting when they saw the offer.
+function paywallViewed(props: { storyTitle?: string; waitDays?: number }): void {
+    track('paywall_viewed', props);
+}
+
 function onboardingCompleted(): void {
     track('onboarding_completed', {});
 }
@@ -123,8 +141,24 @@ function authorFollowed(authorId: string, authorName?: string): void {
     track('author_followed', { authorId, authorName });
 }
 
+function narratorFollowed(narratorId: string, narratorName?: string): void {
+    track('narrator_followed', { narratorId, narratorName });
+}
+
+function narratorUnfollowed(narratorId: string, narratorName?: string): void {
+    track('narrator_unfollowed', { narratorId, narratorName });
+}
+
 function authorUnfollowed(authorId: string, authorName?: string): void {
     track('author_unfollowed', { authorId, authorName });
+}
+
+function tagFollowed(tagId: string, tagName?: string): void {
+    track('tag_followed', { tagId, tagName });
+}
+
+function tagUnfollowed(tagId: string, tagName?: string): void {
+    track('tag_unfollowed', { tagId, tagName });
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +219,10 @@ export const Analytics = {
     storyOpened,
     storyPlayStarted,
     storyCompleted,
+    freeStoryStarted,
+    freeStoryFinished,
+    freeStoryReleased,
+    paywallViewed,
     onboardingCompleted,
     storyPinned,
     storyUnpinned,
@@ -195,6 +233,10 @@ export const Analytics = {
     storyShared,
     authorFollowed,
     authorUnfollowed,
+    narratorFollowed,
+    narratorUnfollowed,
+    tagFollowed,
+    tagUnfollowed,
     searchPerformed,
     genreTapped,
     homeSectionShown,

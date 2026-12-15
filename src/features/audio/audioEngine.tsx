@@ -4,6 +4,7 @@ import { onlineManager } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getLocalFilePath } from '../../lib/offlineStorage';
 import { audioLinks, isCdnPath } from '../../lib/audioLinks';
+import { PREMIUM_REQUIRED_MESSAGE } from '../../lib/premiumGate';
 
 export type Track = {
   id: string;
@@ -26,7 +27,9 @@ const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
  */
 type LocalMode = 'uri' | 'path' | 'remote';
 
-async function resolveAudioUrl(url: string, localMode: LocalMode = 'uri'): Promise<string> {
+// `startStoryId`: set when the person pressed play on a story under the free story rule, so the server may start it as
+// their free story. It also skips the saved link, so a free story is never played from an old link.
+async function resolveAudioUrl(url: string, localMode: LocalMode = 'uri', startStoryId?: string): Promise<string> {
   // Already a full URL — pass through
   if (url.startsWith('https://') || url.startsWith('http://')) {
     return url;
@@ -56,13 +59,18 @@ async function resolveAudioUrl(url: string, localMode: LocalMode = 'uri'): Promi
 
   // Preferred: a 7-day CDN link (stable, supports seeking, shared with the car list). If the backend cannot
   // give one, fall through to the old direct bucket link so playback never depends on the CDN alone.
+  // Story audio has NO bucket fallback: the bucket no longer lets the app read stories/audio/ directly, so a premium
+  // file is only reachable through a link the server agreed to sign.
   if (isCdnPath(url)) {
+    const isAudio = url.startsWith('stories/audio/');
     try {
-      const cdn = await audioLinks.getOne(url);
+      const cdn = await audioLinks.getOne(url, startStoryId ? { startStoryId, fresh: true } : undefined);
       if (cdn) return cdn;
     } catch (e) {
+      if (isAudio) throw e;
       console.warn('audioEngine: CDN link unavailable, using bucket link', e);
     }
+    if (isAudio) throw new Error(PREMIUM_REQUIRED_MESSAGE);
   }
 
   const cached = signedUrlCache.get(url);
@@ -108,6 +116,9 @@ class AudioEngine {
   private currentTrack: Track | null = null;
   private lastRecoveryAt = 0;
   private localMode: LocalMode = 'uri';
+  // True when this play may start the person's free story (free story rule on, and not the story they already have): the play
+  // asks the server, which starts it. Otherwise the saved link is used.
+  freeRuleOn = false;
   private playingLocal = false;
   private errorSub: { remove: () => void } | null = null;
 
@@ -141,7 +152,7 @@ class AudioEngine {
             const position = this.getCurrentPosition();
             const url = await resolveAudioUrl(track.url, next);
             this.playingLocal = url.startsWith('file://') || url.startsWith('/');
-            console.log('audioEngine: retrying with', next, url.slice(0, 60));
+            console.log('audioEngine: retrying with', next);
             await TrackPlayer.setMediaItems([{ url, title: track.title, artwork: track.artwork, artist: track.artist } as any]);
             if (position > 0) await TrackPlayer.seekTo(position);
             await TrackPlayer.play();
@@ -185,19 +196,26 @@ class AudioEngine {
     if (this.localMode === 'remote') this.localMode = 'uri';
   }
 
-async play(track: Track) {
+async play(track: Track, startAt: number = 0) {
   try {
     if (this.currentTrack?.id === track.id) {
+      // Already loaded: if a place was asked for (a bookmark), go there first so nothing plays from the old spot.
+      if (startAt > 0) {
+        try { await TrackPlayer.seekTo(startAt); } catch (e) { console.warn('audioEngine: seek before play failed', e); }
+        await this.waitForPosition(startAt, 1500);
+      }
       await TrackPlayer.play();
       return;
     }
     // 'remote' is only a per-story rescue; the next story starts from the saved file again.
     if (this.localMode === 'remote') this.localMode = 'uri';
-    const resolvedUrl = await resolveAudioUrl(track.url, this.localMode);
+    const resolvedUrl = await resolveAudioUrl(track.url, this.localMode, this.freeRuleOn ? track.id : undefined);
     this.playingLocal = resolvedUrl.startsWith('file://') || resolvedUrl.startsWith('/');
-    console.log('audioEngine.play: resolvedUrl =', resolvedUrl);
 
     await TrackPlayer.stop();
+    // Make sure nothing starts by itself when the new file is ready: the player can still be set to "play when
+    // ready" from the story before, which would start this one from 0:00 before our seek lands.
+    try { await TrackPlayer.pause(); } catch { /* not playing */ }
     await new Promise(resolve => setTimeout(resolve, 100));
 
     await TrackPlayer.setMediaItems([{
@@ -207,8 +225,17 @@ async play(track: Track) {
       artist:  track.artist,
     } as any]);
     this.currentTrack = track;
+    // Resuming: move to the saved place BEFORE playing, so the story never starts from the beginning first.
+    // The player may ignore a seek made before the file is ready, so keep asking until it reports the saved place
+    // (up to about 6 seconds), and only then press play. Sound never starts at 0:00 and jumps later.
+    if (startAt > 0) {
+      const giveUp = Date.now() + 6000;
+      while (Date.now() < giveUp) {
+        try { await TrackPlayer.seekTo(startAt); } catch (e) { console.warn('audioEngine: seek before play failed', e); }
+        if (await this.waitForPosition(startAt, 700)) break;
+      }
+    }
     await TrackPlayer.play();
-    console.log('audioEngine.play: play() called successfully');  // ← add
   } catch (error) {
     console.error('Play error:', error);
     throw error;
@@ -269,6 +296,23 @@ async play(track: Track) {
   async stop() {
     try { await TrackPlayer.stop(); this.currentTrack = null; }
     catch (error) { console.error('Stop error:', error); }
+  }
+
+  /** The story the player currently holds (null when nothing is loaded). */
+  get currentId(): string | null { return this.currentTrack?.id ?? null; }
+
+  /**
+   * Wait until the player reports a position within 2 seconds of `target`. Returns true when it got there,
+   * false on timeout (the caller can seek again). Polls the player's own position, so it only returns once the
+   * saved place has really taken effect.
+   */
+  async waitForPosition(target: number, timeoutMs: number): Promise<boolean> {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      if (Math.abs(this.getCurrentPosition() - target) <= 2) return true;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    return false;
   }
 
   async seek(seconds: number) {

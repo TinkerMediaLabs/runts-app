@@ -12,23 +12,30 @@ import type { Schema } from '../../../amplify/data/resource';
 import StoryTile from './StoryTile';
 import EmptyState from '../common/EmptyState';
 import { SkeletonRows } from '../common/Skeleton';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 import { navigate } from '@/navigation/RootNavigator';
 import { useApp } from '@/context/AppContext';
 import { usePinnedStories } from '../../hooks/queries/usePinnedStories';
 import { useStoryImage } from '../../hooks/queries/useStoryImage';
 import { useAuthor } from '../../hooks/queries/useAuthors';
 import { useStory } from '../../hooks/queries/useStories';
+import { useTagNames } from '../../hooks/queries/useTagNames';
+import PinnedFilterBar from './PinnedFilterBar';
+import { filterPinned, pinnedFilterActive, NO_PINNED_FILTER, type PinnedFilter } from '@/lib/pinnedFilter';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTag } from '../../hooks/queries/useTagNames';
 import { unwrap } from '@/lib/amplifyResult';
 import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
+import Icon from '@/components/common/Icon';
 
 const client = generateClient<Schema>();
+
+const FILTER_LOAD_CAP = 600;   // most pins loaded in the background for a search or filter
 
 type StoryTileListProps = {
     reorderEnabled?: boolean;
     tabBarHeight?: number;
+    filterOpen?: boolean;      // the search + filter row under the tabs
 };
 
 // ---------------------------------------------------------------------------
@@ -59,7 +66,8 @@ const PinnedStoryTile = ({
 
     const { data: authorData } = useAuthor(story?.authorId ?? '');
 
-    if (!story) return null;
+    // A placeholder of about the same height (not nothing), so a row never starts at zero height and pushes the list around.
+    if (!story) return <SkeletonRows count={1} />;
 
     return (
         <StoryTile
@@ -90,7 +98,7 @@ const PinnedStoryTile = ({
 // Main list
 // ---------------------------------------------------------------------------
 
-const StoryTileList = ({ reorderEnabled = false, tabBarHeight = 80 }: StoryTileListProps) => {
+const StoryTileList = ({ reorderEnabled = false, tabBarHeight = 80, filterOpen = false }: StoryTileListProps) => {
 
     const { userId } = useApp();
 
@@ -136,7 +144,31 @@ const StoryTileList = ({ reorderEnabled = false, tabBarHeight = 80 }: StoryTileL
 
     // Draw straight from the loaded pins until a drag-to-reorder makes a local copy, so the list never lags a frame
     // behind the data (that gap was the empty-state flash).
-    const listData = localData.length > 0 ? localData : (pinnedStories ?? []);
+    const allData = localData.length > 0 ? localData : (pinnedStories ?? []);
+
+    // Search and filters work on the phone over the pins loaded so far (their stories are already in the cache).
+    // While a filter is on, the rest of the pages load in the background so the answer is complete.
+    const queryClient = useQueryClient();
+    const [filter, setFilter] = useState<PinnedFilter>(NO_PINNED_FILTER);
+    useEffect(() => { if (!filterOpen) setFilter(NO_PINNED_FILTER); }, [filterOpen]);
+    const filtering = filterOpen && pinnedFilterActive(filter);
+    useEffect(() => {
+        // Capped: a list of many hundreds of pins stops loading ahead here (more still load as you scroll).
+        if (filtering && hasNextPage && !isFetchingNextPage && allData.length < FILTER_LOAD_CAP) fetchNextPage();
+    }, [filtering, hasNextPage, isFetchingNextPage, fetchNextPage, allData.length]);
+
+    const storyOf = (id: string) => queryClient.getQueryData<any>(['story', id]);
+    const tagIds = useMemo(() => allData.flatMap((p: any) => {
+        const st = queryClient.getQueryData<any>(['story', p.storyId]);
+        return [st?.primaryTagId, st?.secondaryTagId];
+    }), [allData, queryClient]);
+    const { data: tagMap } = useTagNames(filterOpen ? tagIds : []);
+    const tagName = (id?: string | null) => (id ? tagMap[id] ?? '' : '');
+    const genres = useMemo(
+        () => Object.entries(tagMap).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+        [tagMap],
+    );
+    const listData = filterOpen ? filterPinned(allData, filter, storyOf, tagName) : allData;
 
     const renderItem = ({ item, drag, isActive, getIndex }: RenderItemParams<any>) => (
         <ScaleDecorator activeScale={1.02}>
@@ -152,11 +184,21 @@ const StoryTileList = ({ reorderEnabled = false, tabBarHeight = 80 }: StoryTileL
 
     // The empty message is only for a list that finished loading and really has no pins. While the first load is
     // under way (or has not started) the person sees placeholder rows, never "Build your playlist".
-    const ListEmpty = () => isPending ? <SkeletonRows count={6} /> : (
+    const ListEmpty = () => isPending ? <SkeletonRows count={6} /> : filtering ? (
+        <View style={styles.emptyContainer}>
+            <EmptyState
+                icon={<Icon name="search" size={40} color={colors.textSecondary} />}
+                title="No pinned stories match"
+                body="Try different words or clear a filter."
+                actionLabel="Clear filters"
+                onAction={() => setFilter(NO_PINNED_FILTER)}
+            />
+        </View>
+    ) : (
         <View style={styles.emptyContainer}>
             {isError ? (
                 <EmptyState
-                    icon={<FontAwesome5 name="exclamation-circle" size={40} color={colors.textSecondary} iconStyle="solid" />}
+                    icon={<Icon name="exclamation-circle" size={40} color={colors.textSecondary} />}
                     title="We couldn't load your playlist"
                     body="Check your connection and try again."
                     actionLabel="Try again"
@@ -164,7 +206,7 @@ const StoryTileList = ({ reorderEnabled = false, tabBarHeight = 80 }: StoryTileL
                 />
             ) : (
                 <EmptyState
-                    icon={<FontAwesome5 name="thumbtack" size={40} color={colors.textSecondary} iconStyle="solid" />}
+                    icon={<Icon name="thumbtack" size={40} color={colors.textSecondary} />}
                     title="Build your playlist"
                     body="Tap the pin on any story to add it here. Pinned stories play one after another and are saved to your phone for offline listening."
                     actionLabel="Find a story"
@@ -176,11 +218,12 @@ const StoryTileList = ({ reorderEnabled = false, tabBarHeight = 80 }: StoryTileL
 
     return (
         <View style={{ flex: 1 }}>
+            {filterOpen && <PinnedFilterBar filter={filter} onChange={setFilter} genres={genres} />}
             <DraggableFlatList
                 data={listData}
                 onDragEnd={onDragEnd}
                 onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
-                onEndReachedThreshold={0.5}
+                onEndReachedThreshold={1.5}
                 keyExtractor={(item) => item.id}
                 renderItem={renderItem}
                 refreshControl={
@@ -191,9 +234,17 @@ const StoryTileList = ({ reorderEnabled = false, tabBarHeight = 80 }: StoryTileL
                     />
                 }
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: tabBarHeight + 20 }}
                 ListEmptyComponent={<ListEmpty />}
-                ListFooterComponent={<View style={{ height: 100 }} />}
+                ListFooterComponent={
+                    <View style={{ height: 100, paddingTop: 16 }}>
+                        {isFetchingNextPage ? <ActivityIndicator color={colors.accent} accessibilityLabel="Loading more pinned stories" /> : null}
+                    </View>
+                }
+                initialNumToRender={10}
+                windowSize={7}
+                maxToRenderPerBatch={10}
             />
         </View>
     );

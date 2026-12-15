@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TouchableWithoutFeedback, Share } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TouchableWithoutFeedback } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import { useStoryNarratorNames } from '@/hooks/queries/useStoryNarratorNames';
-import { formatNarratorDisplay, fmtDuration } from '@/lib/storyDisplay';
+import { fmtDuration } from '@/lib/storyDisplay';
+import NarratorLine from '@/components/story/NarratorLine';
 
 import Animated, {
   useAnimatedStyle,
@@ -15,6 +16,7 @@ import Animated, {
   Extrapolate,
   runOnJS,
   useDerivedValue,
+  useAnimatedReaction,
 } from 'react-native-reanimated';
 
 import { useProgress } from '@rntp/player';
@@ -31,8 +33,6 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 
-import Feather from '@react-native-vector-icons/feather';
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 
 import { colors } from '@/theme/colors';
 
@@ -51,6 +51,7 @@ import { useStory } from '@/hooks/queries/useStories';
 import { useStoryScenes } from '@/hooks/queries/useStoryScenes';
 import SceneHero, { announceScene } from '@/features/audio/SceneHero';
 import { useTag } from '@/hooks/queries/useTagNames';
+import { useStoryWorldTag } from '@/hooks/queries/useStoryWorldTag';
 import { useStoryImage } from '@/hooks/queries/useStoryImage';
 
 import RatingModal from './RatingModal';
@@ -59,12 +60,17 @@ import { useCreateBookmark } from '../../hooks/queries/useBookmarks';
 
 import { CachedImage } from '../../components/common/CachedImage';
 import { fontSizes } from '@/theme/tokens';
+import { useTipTarget } from '../../tips/useTipTarget';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import { shareStory } from '@/lib/shareStory';
+import Icon from '@/components/common/Icon';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MINI_PLAYER_HEIGHT = 70;
 const HERO_HEIGHT_RATIO = 0.46; // hero image takes ~46% of screen height
-const HERO_HEIGHT = SCREEN_HEIGHT * HERO_HEIGHT_RATIO;
+const HERO_MAX_HEIGHT = SCREEN_HEIGHT * HERO_HEIGHT_RATIO;
+const HERO_MIN_HEIGHT = SCREEN_HEIGHT * 0.3;
+const TITLE_LINE_HEIGHT = 30; // two lines are always reserved for the title
 
 const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView);
 const AnimatedImageBackground = createAnimatedComponent(ImageBackground);
@@ -123,11 +129,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
 
   const handleShare = async () => {
     if (!track) return;
-    await Share.share({
-        message: `Check out "${track.title}" on Runts: https://tinkermedia.net/runts/story/${track.id}`,
-        url: `https://tinkermedia.net/runts/story/${track.id}`,
-        title: track.title ?? 'Runts',
-    });
+    await shareStory(track.id, track.title);
   };
 
   const insets = useSafeAreaInsets();
@@ -151,9 +153,9 @@ export default function TrackPlayerWidget({ expanded }: any) {
   const hasScenes = scenes.length > 0;
   const { data: primaryTagData }   = useTag(currentStory?.primaryTagId);
   const { data: secondaryTagData } = useTag(currentStory?.secondaryTagId);
+  const { data: worldTag } = useStoryWorldTag(currentStory?.id);
 
   const { data: narratorNames = [] } = useStoryNarratorNames(currentStory?.id);
-  const narratorDisplay = formatNarratorDisplay(narratorNames);
 
   const { data: resolvedNextImageUri } = useStoryImage(
     nextTrackInfo?.artwork?.startsWith('stories/') ? nextTrackInfo.artwork : null  );
@@ -226,6 +228,16 @@ export default function TrackPlayerWidget({ expanded }: any) {
     ),
   }));
 
+  // The expanded panel is invisible (opacity 0) when minimized, but its top strip then sits over the bottom tab bar, and
+  // its hero picture is a play/pause button: tapping For You, Discover or Library could toggle playback. Invisible must
+  // also mean untouchable. This is plain React state set from the animation (pointerEvents inside an animated style
+  // was not reliable on Android; see the floating button below).
+  const [panelActive, setPanelActive] = useState(false);
+  useAnimatedReaction(
+    () => containerHeight.value > 0 && translateY.value < containerHeight.value - MINI_PLAYER_HEIGHT - 2,
+    (active, previous) => { if (active !== previous) runOnJS(setPanelActive)(active); },
+  );
+
   const expandedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(
       translateY.value,
@@ -260,6 +272,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
   // The play/pause icon shows for 3s every time the player opens or is maximized from the mini player (and when
   // playback starts), then fades, so people notice the artwork is a button. While paused it stays visible.
   const heroControlsOpacity = useSharedValue(1);
+  const artTipRef = useTipTarget('player-art');
 
   useEffect(() => {
     if (!track) return;
@@ -326,6 +339,8 @@ export default function TrackPlayerWidget({ expanded }: any) {
       const combined = expandedAmount * scrolledPast;
       return {
         opacity: combined,
+        // Invisible must also mean untouchable: this button sits over the last tab (Premium) while minimized.
+        pointerEvents: combined > 0.5 ? 'box-none' : 'none',
         transform: [{ scale: interpolate(combined, [0, 1], [0.8, 1]) }],
       };
     });
@@ -353,6 +368,13 @@ export default function TrackPlayerWidget({ expanded }: any) {
   // Minimum height for the info/controls section so hero + this section
   // always fill at least the full screen, regardless of device size —
   // any additional content (like a long transcript) simply extends below.
+  // The hero image takes whatever height is left after the title, buttons and progress bar (measured), so those
+  // always fit above the system navigation bar: on a short screen the image shrinks instead of the controls running
+  // under the bar. On tall screens it stays at its normal size and the extra room is spread between the controls.
+  const [infoHeight, setInfoHeight] = useState(0);
+  const HERO_HEIGHT = infoHeight > 0
+    ? Math.max(HERO_MIN_HEIGHT, Math.min(HERO_MAX_HEIGHT, SCREEN_HEIGHT - insets.bottom - infoHeight))
+    : HERO_MAX_HEIGHT;
   const infoSectionMinHeight = Math.max(0, SCREEN_HEIGHT - HERO_HEIGHT - insets.bottom);
 
   return (
@@ -374,7 +396,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
         {hasTrack && (
           <Animated.View
             style={[styles.expanded, expandedStyle, containerStyle]}
-            pointerEvents="auto"
+            pointerEvents={panelActive ? 'auto' : 'none'}
           >
 
             <AnimatedScrollView
@@ -427,13 +449,16 @@ export default function TrackPlayerWidget({ expanded }: any) {
                       accessibilityRole="button"
                       accessibilityLabel={optimisticPlaying ? 'Pause' : 'Play'}
                   >
-                      <Animated.View style={[heroControlsStyle]}>
-                          <FontAwesome5
+                      {/* The tip for this control points at the play/pause icon's spot, which stays put even while the icon is faded. */}
+                      <View ref={artTipRef} collapsable={false} pointerEvents="none" style={styles.artTipSpot}>
+                        <Animated.View style={[heroControlsStyle]}>
+                          <Icon
                               name={optimisticPlaying ? 'pause' : 'play'}
                               size={72}
                               color={colors.textPrimary}
-                              style={{ opacity: 0.5 }} iconStyle="solid" />
-                      </Animated.View>
+                              style={{ opacity: 0.5 }} />
+                        </Animated.View>
+                      </View>
                   </TouchableOpacity>
               </View>
 
@@ -443,10 +468,19 @@ export default function TrackPlayerWidget({ expanded }: any) {
                 locations={[0, 0.4, 1]}
                 style={styles.contentGradient}
               >
-                <View style={[styles.content, { minHeight: infoSectionMinHeight }]}>
+                <View
+                  style={[styles.content, { minHeight: infoSectionMinHeight }]}
+                  onLayout={(e) => {
+                    const h = Math.round(e.nativeEvent.layout.height);
+                    setInfoHeight(prev => (Math.abs(prev - h) > 1 ? h : prev));
+                  }}>
                   <View>
                     <View style={styles.titlecontainer}>
-                        <Text style={styles.bigTitle}>{track.title}</Text>
+                        {/* Fixed two-line slot: a one- or two-line title takes the same height, so everything
+                            below it (controls, progress bar) sits in the same place for every story. */}
+                        <View style={styles.titleSlot}>
+                          <Text style={styles.bigTitle} numberOfLines={2} ellipsizeMode="tail">{track.title}</Text>
+                        </View>
                       <TouchableWithoutFeedback
                         accessibilityRole="link"
                         accessibilityLabel={`by ${track.artist}`}
@@ -459,34 +493,70 @@ export default function TrackPlayerWidget({ expanded }: any) {
                       }}>
                         <Text style={styles.artist}>{track.artist}</Text>
                       </TouchableWithoutFeedback>
-                      {narratorDisplay ? (
-                        <Text style={styles.narrator}>Narrated by {narratorDisplay}</Text>
-                      ) : null}
+                      <NarratorLine
+                        storyId={currentStory?.id}
+                        savedNames={narratorNames}
+                        onOpenNarrator={(id) => { navigate('NarratorDetails', { id }); collapsePlayer(); }}
+                        textStyle={styles.narrator}
+                        containerStyle={{ marginTop: 2 }}
+                        iconColor={colors.gray88}
+                      />
                       </View>
 
                     <View style={styles.actioncontainer}>
-                     <TouchableWithoutFeedback
-                      accessible={!!storyTags[0]?.name}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${storyTags[0]?.name ?? ''} genre`}
-                      accessibilityHint="Opens this tag"
-                      onPress={() => {
-                      if (currentStory?.primaryTagId) {
-                        navigate('TagHomeScreen', {
-                          id: currentStory.primaryTagId,
-                          name: storyTags[0]?.name ?? '',
-                        });
-                        collapsePlayer();
-                      }
-                    }}>
+                    {/* Primary genre, secondary genre and world: each opens its own tag page */}
+                    <View style={styles.pillRow}>
                       {storyTags[0]?.name ? (
-                        <View style={[styles.genrePill, storyTags[0]?.isErotic && styles.genrePillErotic]}>
-                          <Text style={[styles.genrePillText, storyTags[0]?.isErotic && styles.genrePillTextErotic]}>
-                            {storyTags[0].name}
-                          </Text>
-                        </View>
-                      ) : <View />}
-                    </TouchableWithoutFeedback>
+                        <TouchableWithoutFeedback
+                          accessibilityRole="button"
+                          accessibilityLabel={`${storyTags[0].name} genre`}
+                          accessibilityHint="Opens this tag"
+                          onPress={() => {
+                            if (currentStory?.primaryTagId) {
+                              navigate('TagHomeScreen', { id: currentStory.primaryTagId, name: storyTags[0].name });
+                              collapsePlayer();
+                            }
+                          }}>
+                          <View style={[styles.genrePill, storyTags[0]?.isErotic && styles.genrePillErotic]}>
+                            <Text style={[styles.genrePillText, storyTags[0]?.isErotic && styles.genrePillTextErotic]}>
+                              {storyTags[0].name}
+                            </Text>
+                          </View>
+                        </TouchableWithoutFeedback>
+                      ) : null}
+                      {storyTags[1]?.name && currentStory?.secondaryTagId ? (
+                        <TouchableWithoutFeedback
+                          accessibilityRole="button"
+                          accessibilityLabel={`${storyTags[1].name} genre`}
+                          accessibilityHint="Opens this tag"
+                          onPress={() => {
+                            navigate('TagHomeScreen', { id: currentStory.secondaryTagId, name: storyTags[1].name });
+                            collapsePlayer();
+                          }}>
+                          <View style={[styles.genrePill, storyTags[1]?.isErotic && styles.genrePillErotic]}>
+                            <Text style={[styles.genrePillText, storyTags[1]?.isErotic && styles.genrePillTextErotic]}>
+                              {storyTags[1].name}
+                            </Text>
+                          </View>
+                        </TouchableWithoutFeedback>
+                      ) : null}
+                      {worldTag?.name ? (
+                        <TouchableWithoutFeedback
+                          accessibilityRole="button"
+                          accessibilityLabel={`World: ${worldTag.name}`}
+                          accessibilityHint="Opens stories in this world"
+                          onPress={() => {
+                            navigate('TagHomeScreen', { id: worldTag.id, name: worldTag.name });
+                            collapsePlayer();
+                          }}>
+                          <View style={[styles.genrePill, worldTag.isErotic && styles.genrePillErotic]}>
+                            <Text style={[styles.genrePillText, worldTag.isErotic && styles.genrePillTextErotic]}>
+                              {worldTag.name}
+                            </Text>
+                          </View>
+                        </TouchableWithoutFeedback>
+                      ) : null}
+                    </View>
 
                     </View>
 
@@ -524,7 +594,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
                       }
                     }}
                   >
-                    <ProgressBar progress={progress} isErotic={currentStory?.isErotic === 'true'}/>
+                    <ProgressBar progress={progress} isErotic={currentStory?.isErotic === 'true'} loading={!!state.isResuming}/>
                  
                   </View>
 
@@ -556,7 +626,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
                       <Text numberOfLines={1} style={styles.upNextMeta}>
                         {nextTrackInfo.artist ?? ''}{nextTrackInfo.duration ? ` · ${fmtDuration(nextTrackInfo.duration)}` : ''}                      </Text>
                     </View>
-                    <Feather name="skip-forward" size={20} color={colors.textPrimary} />
+                    <Icon name="skip-forward" size={20} color={colors.textPrimary} />
                   </View>
                 </TouchableOpacity>
               ) : null}
@@ -585,7 +655,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
               accessibilityRole="button"
               accessibilityLabel="Minimize player"
             >
-              <Feather name="chevron-down" size={28} color={colors.textPrimary} />
+              <Icon name="chevron-down" size={28} color={colors.textPrimary} />
             </TouchableOpacity>
 
             {/* Options modal — rendered outside scroll so it overlays
@@ -662,12 +732,11 @@ export default function TrackPlayerWidget({ expanded }: any) {
             accessibilityRole="button"
             accessibilityLabel={optimisticPlaying ? 'Pause' : 'Play'}
           >
-            <FontAwesome5
+            <Icon
                 name={optimisticPlaying ? 'pause' : 'play'}
                 size={iconSize.sm}
-                color="#171717"
+                color={colors.ink}
                 style={!optimisticPlaying ? { marginLeft: 2 } : undefined}
-                iconStyle="solid"
             />
         </TouchableOpacity>
         </Animated.View>
@@ -709,7 +778,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
                 accessibilityRole="button"
                 accessibilityLabel={optimisticPlaying ? 'Pause' : 'Play'}
               >
-                <Feather
+                <Icon
                   name={optimisticPlaying ? 'pause' : 'play'}
                   size={22}
                   color={colors.textPrimary}
@@ -751,7 +820,7 @@ mini: {
     height: 64,
     left: 16,
     right: 16,
-    borderRadius: 32,
+    borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.accent,
     justifyContent: 'center',
@@ -768,7 +837,7 @@ mini: {
   miniImage: {
       width: 44,
       height: 44,
-      borderRadius: 22,
+      borderRadius: radius.pill,
   },
   miniTint: {
     ...StyleSheet.absoluteFillObject,
@@ -788,13 +857,20 @@ mini: {
     color: colors.textPrimary,
     fontSize: fontSizes.headline,
     fontWeight: '700',
+    textAlign: 'center',
+    lineHeight: TITLE_LINE_HEIGHT,
+  },
+  titleSlot: {
+    height: TITLE_LINE_HEIGHT * 2,
+    justifyContent: 'center',
+    alignSelf: 'stretch',
   },
   artist: {
-    color: '#aaa',
+    color: colors.grayAA,
     marginTop: 4,
   },
   narrator: {
-    color: '#888',
+    color: colors.gray88,
     marginTop: 2,
     fontSize: fontSizes.small,
   },
@@ -839,7 +915,7 @@ mini: {
   },
   headerbutton: {
     backgroundColor: 'rgba(0,0,0,0.45)',
-    borderRadius: 20,
+    borderRadius: radius.xl,
     width: 40,
     height: 40,
     justifyContent: 'center',
@@ -863,6 +939,7 @@ mini: {
     position: 'absolute',
     bottom: 0,
   },
+  artTipSpot: { width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   heroTouch: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
@@ -879,10 +956,17 @@ mini: {
     alignItems: 'center',
     zIndex: 20,
   },
+  pillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
   actionbutton: {},
   actioncontainer: {
     alignItems: 'center',
     marginTop: 14,
+    marginBottom: 16,   // space between the primary tag and the actions bar
   },
   // Genre pill — replaces the old plain cyan text tag
   genrePill: {
@@ -901,7 +985,7 @@ mini: {
     textTransform: 'capitalize',
   },
   genrePillTextErotic: {
-    color: '#ff7c2a',
+    color: colors.warning,
   },
   controlbox: {
     marginTop: 20,
@@ -956,11 +1040,11 @@ mini: {
   floatingPlayButton: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: radius.pill,
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
+    shadowColor: colors.background,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,

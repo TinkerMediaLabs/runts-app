@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, TouchableWithoutFeedback, View, Dimensions } from 'react-native';
 import { Text } from '@/components/common/AppText';
 
-import { Ionicons } from '@react-native-vector-icons/ionicons';
+import Icon from '@/components/common/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getStatusBarHeight } from 'react-native-status-bar-height';
 
@@ -10,10 +10,12 @@ import useStyles from '../../theme/styles';
 import useTypography from '../../theme/typography';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
+import { layout } from '../../theme/tokens';
 
 import Screen from '@/components/common/Screen';
+import { useRequireAccount } from '../../hooks/useRequireAccount';
 import Reveal from '../../components/common/Reveal';
-import { SkeletonCarousel, SkeletonCardRow } from '../../components/common/Skeleton';
+import { SkeletonCarousel, SkeletonTileRow, SkeletonPickCard, SkeletonContinueCard } from '../../components/common/Skeleton';
 
 import HomeSectionView from '../../components/home/HomeSectionView';
 import { useHomeLayout } from '../../hooks/queries/useHomeLayout';
@@ -22,6 +24,7 @@ import NewGenreNudge, { useNewGenreNudge } from '../../components/home/NewGenreN
 const HomeScreen = ({ navigation }: any) => {
 
         const styles = useStyles();
+        const requireAccount = useRequireAccount();
     const typo = useTypography();
 
 
@@ -29,6 +32,7 @@ const HomeScreen = ({ navigation }: any) => {
     const { sections, isLoading } = useHomeLayout();
     const nudge = useNewGenreNudge();
     const [nudgeHidden, setNudgeHidden] = useState(false);
+    const [headerBottom, setHeaderBottom] = useState(0);
 
     // Sections appear strictly top to bottom: one is shown once every section above it has settled.
     const [settled, setSettled] = useState<Record<string, true>>({});
@@ -75,27 +79,23 @@ const HomeScreen = ({ navigation }: any) => {
                 >
                     {/* Header */}
                     <Reveal index={0}>
-                    <View style={{
+                    <View onLayout={e => setHeaderBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)} style={{
                         flexDirection: 'row',
                         justifyContent: 'space-between',
-                        marginTop: getStatusBarHeight() + 20,
-                        marginBottom: 10,
+                        marginTop: getStatusBarHeight() + layout.screenTopGap,
+                        marginBottom: layout.screenTopGap + 6,
                         marginHorizontal: spacing.margin,
                     }}>
                         <Text style={[{ color: colors.text }, typo.h1]}>
                             {text}
                         </Text>
-                        <TouchableWithoutFeedback hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} onPress={() => navigation.navigate('UserScreen')} accessibilityRole="button" accessibilityLabel="Your account">
+                        <TouchableWithoutFeedback hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} onPress={() => requireAccount('see your profile', () => navigation.navigate('UserScreen'), { kind: 'profile' })} accessibilityRole="button" accessibilityLabel="Your account">
                             <View style={{ paddingLeft: 30, justifyContent: 'center' }}>
-                                <Ionicons name="person" size={20} color={colors.textPrimary} />
+                                <Icon name="user" size={24} color={colors.textPrimary} />
                             </View>
                         </TouchableWithoutFeedback>
                     </View>
                     </Reveal>
-
-                    {!nudgeHidden && nudge.names.length > 0 && (
-                        <NewGenreNudge names={nudge.names} ids={nudge.ids} userId={nudge.userId} onDismiss={() => setNudgeHidden(true)} />
-                    )}
 
                     {!topLoading && sections.map((section, i) => (
                         <HomeSectionView key={section.id} section={section} index={i} visible={i <= lastVisible} onSettled={markSettled} />
@@ -103,13 +103,21 @@ const HomeScreen = ({ navigation }: any) => {
 
                     {(topLoading || firstUnsettled !== -1) && (
                         <View>
-                            {waitingOn === 'forYou' ? <SkeletonCarousel /> : <SkeletonCardRow />}
-                            {firstUnsettled <= 0 ? <SkeletonCardRow titleWidth={120} /> : null}
+                            {waitingOn === 'forYou' ? <SkeletonCarousel />
+                                : waitingOn === 'pickOfDay' ? <SkeletonPickCard />
+                                : waitingOn === 'continueListening' ? <SkeletonContinueCard />
+                                : <SkeletonTileRow />}
+                            {firstUnsettled <= 0 ? <SkeletonTileRow titleWidth={120} /> : null}
                         </View>
                     )}
 
                     <View style={{ height: 300 }} />
                 </ScrollView>
+
+                {/* Floats over the content, so it never moves the sections */}
+                {!nudgeHidden && nudge.names.length > 0 && headerBottom > 0 && (
+                    <NewGenreNudge names={nudge.names} ids={nudge.ids} userId={nudge.userId} top={headerBottom - 4} onDismiss={() => setNudgeHidden(true)} />
+                )}
             </LinearGradient>
         </Screen>
     );

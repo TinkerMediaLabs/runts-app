@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, TouchableWithoutFeedback, Image, StyleSheet, Share } from 'react-native';
+import { View, TouchableWithoutFeedback, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import { TouchableOpacity } from 'react-native-gesture-handler';
 import Animated, {
@@ -10,7 +10,6 @@ import Animated, {
     Easing,
 } from 'react-native-reanimated';
 
-import FontAwesome5 from '@react-native-vector-icons/fontawesome5';
 
 import { useOpenStory } from '@/hooks/useStorySource';
 
@@ -28,13 +27,20 @@ import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
 import { iconSize } from '@/theme/tokens';
+import { shareStory } from '@/lib/shareStory';
+import PremiumBadge from '@/components/common/PremiumBadge';
+import { useShowPremium } from '@/hooks/useShowPremium';
+import Icon from '@/components/common/Icon';
+import { TILE_BG, AUTHOR_COLOR } from '@/theme/tileColors';
+
+// Story tile look test (Dec 8): a deep blue-slate tile at 50% opacity and a brighter off-white author line (was 55%
+// white). Kept here while we try it on this tile only; promote to theme tokens if it stays.
 // Animation config — quick and smooth
 const TIMING = { duration: 220, easing: Easing.out(Easing.quad) };
 
 const StoryTile = ({
     title,
     primaryTag,
-    secondaryTag,
     summary,
     imageUri,
     nsfw,
@@ -55,6 +61,12 @@ const StoryTile = ({
 }: any) => {
 
     const tileTipRef = useTipTarget(tipTarget);
+    const showPremium = useShowPremium(id, isPremium);
+
+    // Phones keep the 200 artwork. On a tablet that height would crop it into a thin wide strip, so it grows with the
+    // width, up to 460.
+    const { width: windowWidth } = useWindowDimensions();
+    const expandedImageHeight = windowWidth >= 600 ? Math.min(Math.round((windowWidth - 40) * 0.6), 460) : 200;
 
     const openStory = useOpenStory();
 
@@ -72,20 +84,20 @@ const StoryTile = ({
     const expanded = useSharedValue(false);
 
     const [expandedHeight, setExpandedHeight] = React.useState(300);
+    // The hidden details (cover, pin and play buttons) are built the first time the tile is opened, not for every tile in
+    // a long list up front; that work, times dozens of tiles, was what made opening and closing feel slow.
+    const [expandedOnce, setExpandedOnce] = React.useState(false);
 
     const toggle = () => {
         if (reorderEnabled) return;
         const next = !expanded.value;
+        if (next) setExpandedOnce(true);
         expanded.value = next;
         progressAnim.value = withTiming(next ? 1 : 0, TIMING);
     };
 
     const handleShare = async () => {
-        await Share.share({
-            message: `Check out "${title}" on Runts: https://tinkermedia.net/runts/story/${id}`,
-            url: `https://tinkermedia.net/runts/story/${id}`,
-            title: title ?? 'Runts',
-        });
+        await shareStory(id, title);
     };
 
     // ── Animated styles ─────────────────────────────────────────────────────
@@ -122,7 +134,7 @@ const StoryTile = ({
                     accessibilityLabel={`Reorder ${title}`}
                     accessibilityHint="Press and hold, then drag to move this story in your playlist"
                 >
-                    <FontAwesome5 name="grip-lines" size={iconSize.sm} color={colors.textSecondary} iconStyle="solid" />
+                    <Icon name="grip-lines" size={iconSize.sm} color={colors.textSecondary} />
                 </TouchableOpacity>
             )}
 
@@ -141,45 +153,33 @@ const StoryTile = ({
                         {/* Artwork — animates to 0 width on expand */}
                         <Animated.View style={[styles.artwork, artworkStyle, { overflow: 'hidden' }]}>
                             <CachedImage source={{ uri: imageUri }} style={StyleSheet.absoluteFill} />
+                            {showPremium && <PremiumBadge compact />}
                         </Animated.View>
 
                         {/* Text block — flex:1 so it fills the space left by artwork */}
                         <View style={styles.textBlock}>
                             <Text style={styles.title} numberOfLines={2}>{title}</Text>
 
-                             {/* Universe / Sequence Number */}
-                            {(universe?.name || sequenceNumber) ? (
+                            {/* Sequence number only. The universe name is shown in the expanded view, above the artwork. */}
+                            {sequenceNumber ? (
                                 <View style={styles.universeRow}>
-
-                                     {sequenceNumber ? (
-                                        <Text style={styles.universeText}>Part {sequenceNumber}</Text>
-                                    ) : null}
-
-                                    {universe?.name && sequenceNumber ? (
-                                        <Text style={styles.universeDot}>·</Text>
-                                    ) : null}
-            
-                                     {universe?.name ? (
-                                        <Text style={styles.universeText}>{universe.name} UNIVERSE</Text>
-                                    ) : null}
-                                   
+                                    <Text style={styles.universeText}>Part {sequenceNumber}</Text>
                                 </View>
                             ) : null}
 
                             <View style={styles.metaRow}>
-                                <FontAwesome5 name="book-open" size={iconSize.xs} color={colors.textSecondary} iconStyle="solid" />
+                                <Icon name="book-open" weight="fill" size={iconSize.xs} color={AUTHOR_COLOR} />
                                 <Text style={styles.author} numberOfLines={1}>{author}</Text>
                             </View>
 
                             <View style={styles.infoRow}>
                         {/* Duration — replaces numListens/headphones */}
                             {duration > 0 && (
-                                <View style={styles.metaRow}>
-                                    <FontAwesome5
+                                <View style={[styles.metaRow, primaryTag ? { marginRight: 0 } : null]}>
+                                    <Icon
                                         name={durationDisplay.icon}
                                         size={iconSize.xs}
                                         color={durationDisplay.color}
-                                        iconStyle="solid"
                                     />
                                     <Text style={[styles.durationText, { color: durationDisplay.color }]}>
                                         {durationDisplay.text}
@@ -187,19 +187,14 @@ const StoryTile = ({
                                 </View>
                             )}
                             <DownloadBadge storyId={id} />
-                            {/* Tag pills — moved here from expanded view */}
-                            {(primaryTag || secondaryTag) ? (
+                            {/* Primary genre only, after a divider. The secondary genre is left out on purpose so this
+                                row rarely wraps to a second line (the tile is designed for three lines). */}
+                            {duration > 0 && primaryTag ? <Text style={styles.metaDivider}>|</Text> : null}
+                            {primaryTag ? (
                                 <View style={styles.tagRow}>
-                                    {primaryTag ? (
-                                        <View style={styles.tagPill}>
-                                            <Text style={styles.tagPillText}>{primaryTag}</Text>
-                                        </View>
-                                    ) : null}
-                                    {secondaryTag ? (
-                                        <View style={styles.tagPill}>
-                                            <Text style={styles.tagPillText}>{secondaryTag}</Text>
-                                        </View>
-                                    ) : null}
+                                    <View style={styles.tagPill}>
+                                        <Text style={styles.tagPillText} numberOfLines={1}>{primaryTag}</Text>
+                                    </View>
                                 </View>
                             ) : null}
                             </View>
@@ -208,11 +203,10 @@ const StoryTile = ({
 
                         {/* Chevron */}
                         <Animated.View style={[styles.chevron, chevronStyle]}>
-                            <FontAwesome5
+                            <Icon
                                 name="chevron-down"
                                 size={iconSize.xs}
                                 color={colors.textSecondary}
-                                iconStyle="solid"
                             />
                         </Animated.View>
                     </TouchableOpacity>
@@ -221,8 +215,14 @@ const StoryTile = ({
                     <Animated.View style={[styles.expandedClip, expandedStyle]}>
                         <View 
                             style={styles.expandedInner}
-                            onLayout={e => setExpandedHeight(e.nativeEvent.layout.height)}
+                            onLayout={e => { const h = e.nativeEvent.layout.height; if (h > 0) setExpandedHeight(h); }}
                         >
+                            {expandedOnce ? (<>
+
+                            {/* Universe name, directly above the artwork (expanded view only) */}
+                            {universe?.name ? (
+                                <Text style={styles.expandedUniverse} numberOfLines={1}>{universe.name} UNIVERSE</Text>
+                            ) : null}
 
                             {/* Full artwork → story screen */}
                             <TouchableWithoutFeedback
@@ -233,7 +233,7 @@ const StoryTile = ({
                                 <View>
                                     <CachedImage
                                         source={{ uri: imageUri }}
-                                        style={styles.expandedImage}
+                                        style={[styles.expandedImage, { height: expandedImageHeight }]}
                                         resizeMode="cover"
                                     />
                                     {licenseType === 'runts_exclusive' && (
@@ -269,7 +269,7 @@ const StoryTile = ({
                                         accessibilityRole="button"
                                         accessibilityLabel="Share story"
                                     >
-                                        <FontAwesome5 name="share" size={iconSize.md} color="#ffffff70" iconStyle="solid" />
+                                        <Icon name="share" size={iconSize.md} color={colors.white70} />
                                     </TouchableOpacity>
                                 </View>
                                     <PlayButtonV2
@@ -281,6 +281,7 @@ const StoryTile = ({
                                         isPremium={isPremium}
                                     />
                             </View>
+                            </>) : null}
 
                         </View>
                     </Animated.View>
@@ -310,7 +311,7 @@ const styles = StyleSheet.create({
 
     card: {
         flex: 1,
-        backgroundColor: colors.surface2,
+        backgroundColor: TILE_BG,
         borderRadius: radius.lg,
         borderWidth: 0.5,
         borderColor: colors.border,
@@ -333,6 +334,7 @@ const styles = StyleSheet.create({
     },
     textBlock: {
         flex: 1,
+        minWidth: 0,   // lets long text wrap inside the tile instead of pushing the title off it
         gap: 4,
     },
     title: {
@@ -348,13 +350,19 @@ const styles = StyleSheet.create({
     },
     infoRow: {
         flexDirection: 'row',
+        flexWrap: 'wrap',   // duration, download state and genres drop to the next line rather than overflow
         alignItems: 'center',
-        gap: 5,
+        columnGap: 5,
+        rowGap: 4,
     },
     author: {
         fontSize: fontSizes.caption,
-        color: colors.textSecondary,
+        color: AUTHOR_COLOR,
         flex: 1,
+    },
+    metaDivider: {
+        fontSize: fontSizes.caption,
+        color: colors.textSecondary,
     },
     durationText: {
         fontSize: fontSizes.caption,
@@ -367,9 +375,12 @@ const styles = StyleSheet.create({
     tagRow: {
         flexDirection: 'row',
         flexWrap: 'wrap',
+        flexShrink: 1,
+        maxWidth: '100%',
         gap: 6,
     },
     tagPill: {
+        maxWidth: '100%',
         backgroundColor: colors.fillFaint,
         borderRadius: radius.md,
         paddingHorizontal: 8,
@@ -418,11 +429,19 @@ const styles = StyleSheet.create({
         gap: 6,
     },
     universeText: {
-        fontSize: 12.5,
+        fontSize: fontSizes.caption,
         fontWeight: '700',
         color: colors.textSecondary,
         textTransform: 'uppercase',
         letterSpacing: 0.5,
+    },
+    expandedUniverse: {
+        fontSize: fontSizes.caption,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+        marginBottom: 8,
     },
     universeDot: {
         color: 'rgba(0,255,255,0.4)',
