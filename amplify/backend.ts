@@ -519,6 +519,7 @@ const payeeTable = backend.data.resources.tables['CreatorPayee'];
 const poolRunTable = backend.data.resources.tables['PoolRun'];
 const poolLineTable = backend.data.resources.tables['PoolStoryLine'];
 const poolStatementTable = backend.data.resources.tables['PoolStatement'];
+const payoutTable = backend.data.resources.tables['Payout'];
 creatorPoolFn.addEnvironment('STORY_POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
 creatorPoolFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
 creatorPoolFn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
@@ -526,6 +527,7 @@ creatorPoolFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
 creatorPoolFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
 creatorPoolFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
 creatorPoolFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+creatorPoolFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
 poolMonthTable.grantReadData(creatorPoolFn);
 listenRecordMonthTable.grantReadData(creatorPoolFn);      // the audit scans the raw listening rows (read only)
 storyTable.grantReadData(creatorPoolFn);
@@ -533,6 +535,8 @@ payeeTable.grantReadData(creatorPoolFn);
 poolRunTable.grantReadWriteData(creatorPoolFn);
 poolLineTable.grantReadWriteData(creatorPoolFn);
 poolStatementTable.grantReadWriteData(creatorPoolFn);
+payoutTable.grantReadData(creatorPoolFn);                 // payouts are recorded, voided and read, never deleted
+creatorPoolFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:PutItem', 'dynamodb:UpdateItem'], resources: [payoutTable.tableArn] }));
 // The run reads and clears rows through the byMonth indexes. Granting a table does not cover its indexes, so say so explicitly.
 creatorPoolFn.addToRolePolicy(new iam.PolicyStatement({
   actions: ['dynamodb:Query'],
@@ -576,13 +580,14 @@ creatorPortalFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
 creatorPortalFn.addEnvironment('PAYEE_STORY_TABLE_NAME', payeeStoryTable.tableName);
 creatorPortalFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
 creatorPortalFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+creatorPortalFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
 creatorPortalFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
 creatorPortalFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
 creatorPortalFn.addEnvironment('STORY_POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
-for (const tbl of [creatorLoginTable, payeeTable, payeeStoryTable, poolRunTable, poolStatementTable, poolLineTable, storyTable, poolMonthTable]) tbl.grantReadData(creatorPortalFn);
+for (const tbl of [creatorLoginTable, payeeTable, payeeStoryTable, poolRunTable, poolStatementTable, poolLineTable, storyTable, poolMonthTable, payoutTable]) tbl.grantReadData(creatorPortalFn);
 creatorPortalFn.addToRolePolicy(new iam.PolicyStatement({
   actions: ['dynamodb:Query'],
-  resources: [payeeStoryTable, poolStatementTable].map(tbl => `${tbl.tableArn}/index/*`),
+  resources: [payeeStoryTable, poolStatementTable, payoutTable].map(tbl => `${tbl.tableArn}/index/*`),
 }));
 
 // ── user-cleanup ──────────────────────────────────────────────────────────

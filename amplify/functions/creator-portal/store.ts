@@ -2,7 +2,7 @@
 // index, so the cost depends on how many stories THIS creator has, never on the size of the tables.
 import { DynamoDBClient, GetItemCommand, QueryCommand, ScanCommand, BatchGetItemCommand } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
-import type { CurrentRow, LineRow, PayeeRow, StatementRow } from './core';
+import type { CurrentRow, LineRow, PayeeRow, PayoutRow, StatementRow } from './core';
 
 const dynamo = new DynamoDBClient({});
 const T = {
@@ -14,6 +14,7 @@ const T = {
   line: process.env.LINE_TABLE_NAME!,
   story: process.env.STORY_TABLE_NAME!,
   poolMonth: process.env.STORY_POOL_MONTH_TABLE_NAME!,
+  payout: process.env.PAYOUT_TABLE_NAME!,
 };
 const chunks = <X>(xs: X[], n: number): X[][] => { const o: X[][] = []; for (let i = 0; i < xs.length; i += n) o.push(xs.slice(i, i + n)); return o; };
 
@@ -101,4 +102,19 @@ export async function payeeStoryIds(payeeId: string, max = 400): Promise<string[
 export async function readCurrent(storyIds: string[], month: string): Promise<CurrentRow[]> {
   const rows = await batchGet(T.poolMonth, storyIds.map(id => `${id}#${month}`), 'storyId, qualified, seconds');
   return rows.map(u => ({ storyId: u.storyId, qualified: Number(u.qualified ?? 0), seconds: Number(u.seconds ?? 0) }));
+}
+
+// The payments recorded for this payee, by the payee's own index (a creator has at most one per month).
+export async function readPayouts(payeeId: string): Promise<PayoutRow[]> {
+  const out: PayoutRow[] = [];
+  let key: any;
+  do {
+    const res = await dynamo.send(new QueryCommand({
+      TableName: T.payout, IndexName: 'byPayee', KeyConditionExpression: 'payeeId = :p',
+      ExpressionAttributeValues: { ':p': { S: payeeId } }, ExclusiveStartKey: key,
+    }));
+    for (const i of res.Items ?? []) { const u: any = unmarshall(i); out.push({ month: u.month, amountCents: u.amountCents, method: u.method, paidOn: u.paidOn, voidedAt: u.voidedAt ?? null }); }
+    key = res.LastEvaluatedKey;
+  } while (key && out.length < 400);
+  return out;
 }

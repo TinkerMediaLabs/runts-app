@@ -4,7 +4,7 @@ jest.mock('../../amplify/functions/creator-admin/store', () => ({
 }));
 jest.mock('../../amplify/functions/creator-portal/store', () => ({
   approvedMonths: jest.fn(), payeeIdOfLogin: jest.fn(), payeeStoryIds: jest.fn(), readCurrent: jest.fn(), readLines: jest.fn(),
-  readPayee: jest.fn(), readStatements: jest.fn(), readTitles: jest.fn(),
+  readPayee: jest.fn(), readStatements: jest.fn(), readTitles: jest.fn(), readPayouts: jest.fn(),
 }));
 import * as admin from '../../amplify/functions/creator-admin/store';
 import * as portal from '../../amplify/functions/creator-portal/store';
@@ -102,6 +102,7 @@ describe('creatorPortal', () => {
     P.readLines.mockResolvedValue([{ month: '2026-11', storyId: 's1', qualified: 2, amountCents: 500 }]);
     P.readTitles.mockResolvedValue({ s1: 'First' });
     P.readCurrent.mockResolvedValue([{ storyId: 's1', qualified: 1, seconds: 400 }]);
+    P.readPayouts.mockResolvedValue([]);
   });
   it('only people in the creator group, and only with a sign-in id', async () => {
     await expect(portalHandler({ identity: { sub: 'x', groups: ['admin'] } })).rejects.toThrow('Creators only');

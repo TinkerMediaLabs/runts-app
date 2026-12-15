@@ -1,10 +1,11 @@
 import { computePool, DEFAULT_POOL_BP, isClosedMonth, runOrderError } from './core';
-import { approveRun, readCarriedOut, readMonthTotals, readPayees, readPoolMonthRows, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
+import { approveRun, readCarriedOut, readPayeeContact, readPayeeContacts, readPayout, readPayouts, readStatement, readStatementsOfMonths, voidPayoutRow, writePayout, readMonthTotals, readPayees, readPoolMonthRows, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
 import { compareTotals, foldRawItems, type StoryTotals } from './audit';
+import { isMonth, isPayeeId, planOwed, planPayment, planVoid, yearlyTotals } from './payout';
 
 // Admin-only. action 'run': calculate the draft for a CLOSED month from the net subscription revenue (whole cents) that the admin
 // types in. action 'approve': lock a finished draft. action 'audit': recompute a month's totals from the raw listening rows and compare
-// them with the stored totals (read-only; see audit.ts). Months run in order with none skipped; an approved month never runs again.
+// them with the stored totals (read-only; see audit.ts). Actions 'owed', 'markPaid' and 'voidPayout' record payouts (see payout.ts). Months run in order with none skipped; an approved month never runs again.
 // Nothing is paid by this function: it only produces the numbers to review. See core.ts and specs section 86.
 const AUDIT_BUDGET_MS = 240_000;       // the function times out at 300 s; stop reading well before that
 
@@ -12,7 +13,7 @@ export const handler = async (event: any): Promise<string> => {
   const groups: string[] = event.identity?.groups ?? [];
   if (!groups.includes('admin')) throw new Error('Admins only.');
   const action = String(event.arguments?.action ?? '');
-  const month = String(event.arguments?.month ?? '');
+  const month = String(event.arguments?.month ?? '');   // payout actions pass month inside the arguments they use
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
 
@@ -39,6 +40,42 @@ export const handler = async (event: any): Promise<string> => {
     const stored = new Map<string, StoryTotals>();
     for (const r of await readPoolMonthRows(month)) stored.set(r.storyId, { qualified: r.qualified, seconds: r.seconds });
     return JSON.stringify({ ...compareTotals(month, recomputed, stored, rowsScanned), monthClosed: isClosedMonth(month, now) });
+  }
+
+  // Payouts (specs section 89). The app never moves money: an admin pays outside, then records it here.
+  if (action === 'owed') {
+    const runs = await readRuns();
+    const approvedMonths = new Set(runs.filter(r => r.status === 'approved').map(r => r.month));
+    const [statements, payouts, payees] = await Promise.all([readStatementsOfMonths([...approvedMonths].sort()), readPayouts(), readPayeeContacts()]);
+    const owed = planOwed({ approvedMonths, statements, payouts, payees });
+    const history = [...payouts].sort((a, b) => (b.recordedAt ?? '').localeCompare(a.recordedAt ?? '')).slice(0, 300);
+    return JSON.stringify({ owed, paid: history, yearly: yearlyTotals(payouts, payees) });
+  }
+
+  if (action === 'markPaid') {
+    const a = event.arguments ?? {};
+    if (!isMonth(a.month) || !isPayeeId(a.payeeId)) throw new Error('Use a month like 2026-11 and a valid payee.');
+    const runs = await readRuns();
+    const [statement, payee, existing] = await Promise.all([readStatement(a.month, a.payeeId), readPayeeContact(a.payeeId), readPayout(a.month, a.payeeId)]);
+    const plan = planPayment(
+      { month: a.month, payeeId: a.payeeId, method: a.method, reference: a.reference, paidOn: a.paidOn },
+      { approved: runs.find(r => r.month === a.month)?.status === 'approved', statement, payee, existing, today: nowIso.slice(0, 10) },
+    );
+    if (!plan.ok) throw new Error(plan.error);
+    const ok = await writePayout(plan, event.identity?.username ?? event.identity?.sub ?? 'admin', nowIso, existing);
+    if (!ok) throw new Error('That payment was just recorded by someone else. Refresh to see it.');
+    return JSON.stringify({ month: plan.month, payeeId: plan.payeeId, amountCents: plan.amountCents });
+  }
+
+  if (action === 'voidPayout') {
+    const a = event.arguments ?? {};
+    if (!isMonth(a.month) || !isPayeeId(a.payeeId)) throw new Error('Use a month like 2026-11 and a valid payee.');
+    const existing = await readPayout(a.month, a.payeeId);
+    const plan = planVoid(a.reason, existing);
+    if (!plan.ok) throw new Error(plan.error);
+    const ok = await voidPayoutRow(a.month, a.payeeId, event.identity?.username ?? event.identity?.sub ?? 'admin', nowIso, plan.reason);
+    if (!ok) throw new Error('That payment changed while you were looking. Refresh and try again.');
+    return JSON.stringify({ month: a.month, payeeId: a.payeeId, voided: true });
   }
 
   if (action !== 'run') throw new Error('Unknown action.');
