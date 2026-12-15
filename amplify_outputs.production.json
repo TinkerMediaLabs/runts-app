@@ -6702,6 +6702,169 @@
             "sortKeyFieldNames": []
           }
         },
+        "Payout": {
+          "name": "Payout",
+          "fields": {
+            "id": {
+              "name": "id",
+              "isArray": false,
+              "type": "ID",
+              "isRequired": true,
+              "attributes": []
+            },
+            "month": {
+              "name": "month",
+              "isArray": false,
+              "type": "String",
+              "isRequired": true,
+              "attributes": []
+            },
+            "payeeId": {
+              "name": "payeeId",
+              "isArray": false,
+              "type": "String",
+              "isRequired": true,
+              "attributes": []
+            },
+            "amountCents": {
+              "name": "amountCents",
+              "isArray": false,
+              "type": "Float",
+              "isRequired": false,
+              "attributes": []
+            },
+            "method": {
+              "name": "method",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "reference": {
+              "name": "reference",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "paidOn": {
+              "name": "paidOn",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "recordedAt": {
+              "name": "recordedAt",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "recordedBy": {
+              "name": "recordedBy",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "voidedAt": {
+              "name": "voidedAt",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "voidedBy": {
+              "name": "voidedBy",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "voidReason": {
+              "name": "voidReason",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false,
+              "attributes": []
+            },
+            "history": {
+              "name": "history",
+              "isArray": true,
+              "type": "String",
+              "isRequired": false,
+              "attributes": [],
+              "isArrayNullable": true
+            },
+            "createdAt": {
+              "name": "createdAt",
+              "isArray": false,
+              "type": "AWSDateTime",
+              "isRequired": false,
+              "attributes": [],
+              "isReadOnly": true
+            },
+            "updatedAt": {
+              "name": "updatedAt",
+              "isArray": false,
+              "type": "AWSDateTime",
+              "isRequired": false,
+              "attributes": [],
+              "isReadOnly": true
+            }
+          },
+          "syncable": true,
+          "pluralName": "Payouts",
+          "attributes": [
+            {
+              "type": "model",
+              "properties": {}
+            },
+            {
+              "type": "key",
+              "properties": {
+                "fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "type": "key",
+              "properties": {
+                "name": "byPayee",
+                "queryField": "listPayoutByPayeeIdAndMonth",
+                "fields": [
+                  "payeeId",
+                  "month"
+                ]
+              }
+            },
+            {
+              "type": "auth",
+              "properties": {
+                "rules": [
+                  {
+                    "groupClaim": "cognito:groups",
+                    "provider": "userPools",
+                    "allow": "groups",
+                    "operations": [
+                      "read"
+                    ],
+                    "groups": [
+                      "admin"
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "primaryKeyInfo": {
+            "isCustomPrimaryKey": false,
+            "primaryKeyFieldName": "id",
+            "sortKeyFieldNames": []
+          }
+        },
         "StoryListenDay": {
           "name": "StoryListenDay",
           "fields": {
@@ -7686,7 +7849,7 @@
               "name": "month",
               "isArray": false,
               "type": "String",
-              "isRequired": true
+              "isRequired": false
             },
             "netRevenueCents": {
               "name": "netRevenueCents",
@@ -7698,6 +7861,36 @@
               "name": "poolBp",
               "isArray": false,
               "type": "Int",
+              "isRequired": false
+            },
+            "payeeId": {
+              "name": "payeeId",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false
+            },
+            "method": {
+              "name": "method",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false
+            },
+            "reference": {
+              "name": "reference",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false
+            },
+            "paidOn": {
+              "name": "paidOn",
+              "isArray": false,
+              "type": "String",
+              "isRequired": false
+            },
+            "reason": {
+              "name": "reason",
+              "isArray": false,
+              "type": "String",
               "isRequired": false
             }
           }
