@@ -1,35 +1,26 @@
-// Edits the AppDelegate.swift that Expo generates, for CarPlay's window-scene lifecycle.
+// Prepares the AppDelegate.swift that Expo generates, for CarPlay's window-scene lifecycle.
 //
-// Before: AppDelegate creates the phone window and starts React Native in it.
-// After:  AppDelegate starts React Native with no window (so a launch from CarPlay alone still runs the
-//         JavaScript); PhoneSceneDelegate creates the phone window when the phone scene connects.
-//
+// IMPORTANT: this does NOT change how React Native starts. AppDelegate keeps creating the launch window and calling
+// startReactNative, because expo-updates initialises itself inside that call. (An earlier version replaced it with
+// initializeReactHost and crashed at launch: "AppController.sharedInstance was called before the module was initialized".)
+// PhoneSceneDelegate takes the root view controller from this launch window when the phone scene connects.
+// All this function guarantees is the `var window: UIWindow?` property that PhoneSceneDelegate hands its window to.
 // If the generated file does not look the way this expects (a new Expo version changed it), this THROWS
 // so the build fails loudly instead of producing an app that does not open.
 
-const START_BLOCK = /#if os\(iOS\)[^\n]*\n(?:(?!#endif)[\s\S])*?startReactNative\((?:(?!#endif)[\s\S])*?#endif/;
 const CLASS_LINE = /(public\s+class\s+AppDelegate\s*:\s*ExpoAppDelegate\s*\{\n)/;
-
-const HEADLESS_START = [
-  '    // CarPlay: start React Native here, with no window, so a launch from CarPlay alone still runs the JS.',
-  '    // PhoneSceneDelegate creates the phone window and shows the app in it when the phone scene connects.',
-  '    factory.rootViewFactory.initializeReactHost(launchOptions: launchOptions)',
-].join('\n');
+const START_CALL = /startReactNative\(/;
 
 function patchAppDelegate(source) {
   let out = source;
 
-  if (!out.includes('initializeReactHost(launchOptions: launchOptions)')) {
-    if (!START_BLOCK.test(out)) {
-      throw new Error(
-        'withCarPlay: could not find the block that creates the window and calls startReactNative in the generated ' +
-        'AppDelegate.swift. The Expo template changed; update plugins/carplay/patchAppDelegate.js.'
-      );
-    }
-    out = out.replace(START_BLOCK, HEADLESS_START);
+  if (!START_CALL.test(out)) {
+    throw new Error(
+      'withCarPlay: the generated AppDelegate.swift does not call startReactNative. ' +
+      'The Expo template changed; check plugins/carplay/patchAppDelegate.js and PhoneSceneDelegate.'
+    );
   }
 
-  // PhoneSceneDelegate hands its window to the app delegate, so keep the property (other Expo modules read it).
   if (!/var\s+window\s*:\s*UIWindow\?/.test(out)) {
     if (!CLASS_LINE.test(out)) {
       throw new Error('withCarPlay: could not find "class AppDelegate: ExpoAppDelegate" in the generated AppDelegate.swift.');

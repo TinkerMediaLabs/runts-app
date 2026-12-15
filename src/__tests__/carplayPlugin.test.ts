@@ -41,19 +41,11 @@ public class AppDelegate: ExpoAppDelegate {
 `;
 
 describe('patchAppDelegate', () => {
-  it('starts React Native without a window and drops the window creation', () => {
+  it('leaves the way React Native starts untouched (expo-updates initialises inside startReactNative)', () => {
     const out = patchAppDelegate(TEMPLATE);
-    expect(out).toContain('factory.rootViewFactory.initializeReactHost(launchOptions: launchOptions)');
-    expect(out).not.toContain('startReactNative(');
-    expect(out).not.toContain('UIWindow(frame');
-    expect(out).not.toContain('#if os(iOS)');
-  });
-
-  it('keeps the rest of the file intact', () => {
-    const out = patchAppDelegate(TEMPLATE);
-    expect(out).toContain('bindReactNativeFactory(factory)');
-    expect(out).toContain('return super.application(application, didFinishLaunchingWithOptions: launchOptions)');
-    expect(out).toContain('var window: UIWindow?');
+    expect(out).toBe(TEMPLATE);
+    expect(out).toContain('factory.startReactNative(');
+    expect(out).not.toContain('initializeReactHost');
   });
 
   it('is safe to run twice', () => {
@@ -69,20 +61,19 @@ describe('patchAppDelegate', () => {
   it('fails loudly when the template is not recognised', () => {
     expect(() => patchAppDelegate('public class AppDelegate: ExpoAppDelegate {\n}\n')).toThrow('withCarPlay');
   });
-
-  it('does not swallow earlier #if blocks', () => {
-    const withOther = TEMPLATE.replace('  var window: UIWindow?', '#if os(iOS)\n  let other = 1\n#endif\n  var window: UIWindow?');
-    const out = patchAppDelegate(withOther);
-    expect(out).toContain('let other = 1');
-  });
 });
 
 describe('PhoneSceneDelegate source', () => {
-  it('starts React Native in its own window and forwards links', () => {
+  it('takes the root view controller from the launch window and forwards links', () => {
     expect(PHONE_SCENE_DELEGATE).toContain('class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate');
-    expect(PHONE_SCENE_DELEGATE).toContain('factory.startReactNative(withModuleName: "main", in: window, launchOptions: nil)');
+    expect(PHONE_SCENE_DELEGATE).toContain('launchWindow?.rootViewController');
     expect(PHONE_SCENE_DELEGATE).toContain('openURLContexts');
     expect(PHONE_SCENE_DELEGATE).toContain('continue userActivity');
+  });
+
+  it('does not start React Native itself (that would run the JS twice and skip expo-updates set-up order)', () => {
+    expect(PHONE_SCENE_DELEGATE).not.toContain('startReactNative');
+    expect(PHONE_SCENE_DELEGATE).not.toContain('initializeReactHost');
   });
 });
 

@@ -1,25 +1,29 @@
 // Source of PhoneSceneDelegate.swift, written into the iOS project by withCarPlay.
 //
+// React Native is started in AppDelegate exactly as Expo generates it (expo-updates sets itself up inside that call, and a
+// launch from CarPlay alone still runs the JavaScript). The phone scene takes over the root view controller from the launch window.
 // With scenes, iOS no longer tells the app delegate about opened links, so this scene forwards them
 // (universal links, runts:// sign-in callbacks) to the app delegate's existing handlers.
 const PHONE_SCENE_DELEGATE = `import UIKit
-import Expo
-import React
 
-// The phone's window scene (added for CarPlay). React Native is started in AppDelegate so that a launch from
-// CarPlay alone still runs the JavaScript; this scene creates the window and shows the app in it.
+// The phone's window scene (added for CarPlay). React Native is started in AppDelegate, exactly as Expo generates it,
+// so expo-updates sets itself up and a launch from CarPlay alone still runs the JavaScript.
+// When the phone scene connects, it takes over the root view controller from the launch window.
 class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
 
   func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-    guard let windowScene = scene as? UIWindowScene,
-          let appDelegate = UIApplication.shared.delegate as? ExpoAppDelegate,
-          let factory = appDelegate.factory else { return }
+    guard let windowScene = scene as? UIWindowScene else { return }
+    let appDelegate = UIApplication.shared.delegate as? AppDelegate
+    let launchWindow = appDelegate?.window
+    let rootViewController = launchWindow?.rootViewController
+    launchWindow?.rootViewController = nil
+    launchWindow?.isHidden = true
 
     let window = UIWindow(windowScene: windowScene)
+    window.rootViewController = rootViewController
     self.window = window
-    (UIApplication.shared.delegate as? AppDelegate)?.window = window
-    factory.startReactNative(withModuleName: "main", in: window, launchOptions: nil)
+    appDelegate?.window = window
     window.makeKeyAndVisible()
 
     // A link that launched the app arrives here instead of in the app delegate.
