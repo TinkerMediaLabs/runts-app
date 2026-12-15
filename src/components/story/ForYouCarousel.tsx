@@ -7,6 +7,7 @@ import Animated, {
     useAnimatedStyle,
     withTiming,
     interpolate,
+    Extrapolation,
     Easing,
 } from 'react-native-reanimated';
 
@@ -46,6 +47,19 @@ const CARD_HEIGHT = Math.max(layout.heroMinHeight, Math.round(height * layout.he
 const EXPAND_H    = 120;
 const TIMING_CFG  = { duration: 200, easing: Easing.out(Easing.quad) };
 const LISTENS_THRESHOLD = 1000;
+
+// The cards to the left and right of the centre card are dimmed, so their images do not bleed into the centre card.
+// 1 = fully visible, 0 = invisible. The centre card is always fully visible and the fade follows the swipe.
+const SIDE_CARD_OPACITY = 0.35;
+// Same layout as the library's "parallax" mode (offset 76, adjacent scale 0.8) plus the fade, so only the opacity differs from before.
+const parallaxFade = (value: number) => {
+    'worklet';
+    const translate = interpolate(value, [-1, 0, 1], [-width + 76, 0, width - 76]);
+    const zIndex    = Math.round(interpolate(value, [-1, 0, 1], [0, width, 0], Extrapolation.CLAMP));
+    const scale     = interpolate(value, [-1, 0, 1], [0.8, 1, 0.8], Extrapolation.CLAMP);
+    const opacity   = interpolate(value, [-1, 0, 1], [SIDE_CARD_OPACITY, 1, SIDE_CARD_OPACITY], Extrapolation.CLAMP);
+    return { transform: [{ translateX: translate }, { scale }], zIndex, opacity };
+};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -375,12 +389,7 @@ const ForYouCarousel = ({ stories, tagMap }: {
                 scrollAnimationDuration={1000}
                 pagingEnabled
                 snapEnabled
-                mode="parallax"
-                modeConfig={{
-                    parallaxScrollingScale:    1,
-                    parallaxScrollingOffset:   76,
-                    parallaxAdjacentItemScale: 0.8,
-                }}
+                customAnimation={parallaxFade}
                 style={{ width }}
                 onConfigurePanGesture={(panGesture) => {
                     panGesture.activeOffsetX([-10, 10]);

@@ -166,7 +166,7 @@ function tagUnfollowed(tagId: string, tagName?: string): void {
 // ---------------------------------------------------------------------------
 
 // The text typed is not sent, only how long it was.
-function searchPerformed(props: { tab: 'stories' | 'authors' | 'genres'; queryLength: number }): void {
+function searchPerformed(props: { tab: 'stories' | 'authors' | 'narrators' | 'genres'; queryLength: number }): void {
     track('search_performed', props);
 }
 
