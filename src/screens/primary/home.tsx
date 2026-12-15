@@ -4,7 +4,7 @@ import { Text } from '@/components/common/AppText';
 
 import Icon from '@/components/common/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
-import { getStatusBarHeight } from 'react-native-status-bar-height';
+import useTopInset from '../../hooks/useTopInset';
 
 import useStyles from '../../theme/styles';
 import useTypography from '../../theme/typography';
@@ -29,6 +29,7 @@ const HomeScreen = ({ navigation }: any) => {
 
 
 
+    const topInset = useTopInset();
     const { sections, isLoading } = useHomeLayout();
     const nudge = useNewGenreNudge();
     const [nudgeHidden, setNudgeHidden] = useState(false);
@@ -82,7 +83,7 @@ const HomeScreen = ({ navigation }: any) => {
                     <View onLayout={e => setHeaderBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)} style={{
                         flexDirection: 'row',
                         justifyContent: 'space-between',
-                        marginTop: getStatusBarHeight() + layout.screenTopGap,
+                        marginTop: topInset + layout.screenTopGap,
                         marginBottom: layout.screenTopGap + 6,
                         marginHorizontal: spacing.margin,
                     }}>

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Dimensions, View, ScrollView, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getStatusBarHeight } from 'react-native-status-bar-height';
+import useTopInset from '../../hooks/useTopInset';
 
 import Screen from '@/components/common/Screen';
 import { spacing } from '../../theme/spacing';
@@ -31,6 +32,7 @@ const GIVE_UP_MS = 3000;   // show what is ready after this long even if a secti
 // a slow section never holds up the ones above it and nothing jumps down as data arrives.
 const BrowseScreen = ({ navigation }: any) => {
     const { eroticEnabled, profile } = useApp();
+    const topInset = useTopInset();
     const picked = useMemo(() => (profile?.preferredTagIds ?? []).filter(Boolean) as string[], [profile?.preferredTagIds]);
 
     const { sections, isLoading: layoutLoading } = useDiscoverLayout();
@@ -136,7 +138,7 @@ const BrowseScreen = ({ navigation }: any) => {
                     end={{ x: 1, y: 1 }}
                 >
                     <ScrollView showsVerticalScrollIndicator={false}>
-                        <View style={{ marginTop: getStatusBarHeight() + 30, marginBottom: 0, marginHorizontal: 20 }} />
+                        <View style={{ marginTop: topInset + 30, marginBottom: 0, marginHorizontal: 20 }} />
 
                         <SearchBar />
 
