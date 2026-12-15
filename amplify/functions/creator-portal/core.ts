@@ -7,6 +7,8 @@ export type StatementRow = {
   status?: string; heldReasons?: string[]; storyIds?: string[];
 };
 export type LineRow = { month: string; storyId: string; qualified?: number; amountCents?: number; audioBy?: string | null };
+// A payment Runts recorded for one of this payee's months (never includes the internal reference or who recorded it).
+export type PayoutRow = { month: string; amountCents?: number; method?: string; paidOn?: string; voidedAt?: string | null };
 export type CurrentRow = { storyId: string; qualified?: number; seconds?: number };
 
 export const MAX_MONTHS = 24;
@@ -16,10 +18,10 @@ const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 export type PortalData = {
   payee: { name: string; canBePaid: boolean; blockers: string[] };
-  summary: { lifetimeEarnedCents: number; latestMonth: string | null; payableCents: number; heldCents: number };
+  summary: { lifetimeEarnedCents: number; latestMonth: string | null; payableCents: number; heldCents: number; paidCents: number };
   months: Array<{
     month: string; earnedCents: number; carriedInCents: number; payableCents: number; carriedOutCents: number;
-    status: string; heldReasons: string[];
+    status: string; heldReasons: string[]; paid: { paidOn: string; method: string } | null;
     stories: Array<{ storyId: string; title: string; qualified: number; amountCents: number; audioBy: string | null }>;
   }>;
   current: { month: string; stories: Array<{ storyId: string; title: string; qualifiedSoFar: number; minutesSoFar: number }> };
@@ -42,12 +44,20 @@ export function buildPortal(a: {
   currentMonth: string;
   current: CurrentRow[];                       // running totals this month for the payee's stories
   currentStoryIds: string[];                   // every story of the payee (so a story with no listening yet still shows)
+  payouts?: PayoutRow[];                       // payments Runts has recorded for this payee (voided ones are ignored)
 }): PortalData {
   const approved = a.statements
     .filter(s => a.approvedMonths.has(s.month))
     .sort((x, y) => (x.month < y.month ? 1 : -1));
   const lifetimeEarnedCents = approved.reduce((t, s) => t + n(s.earnedCents), 0);     // every approved month, not only the ones shown
   const statements = approved.slice(0, MAX_MONTHS);
+
+  // What has been paid. Only payments for approved months count, and a voided payment counts as if it never happened.
+  const activePaid = new Map<string, PayoutRow>();
+  for (const p of a.payouts ?? []) if (!p.voidedAt && a.approvedMonths.has(p.month)) activePaid.set(p.month, p);
+  const paidCents = [...activePaid.values()].reduce((t, p) => t + n(p.amountCents), 0);
+  // Owed to the creator right now: every approved payable month that has not been paid, not only the latest one.
+  const owedCents = approved.filter(s => s.status === 'payable' && !activePaid.has(s.month)).reduce((t, s) => t + n(s.payableCents), 0);
 
   const linesByMonth = new Map<string, LineRow[]>();
   for (const l of a.lines) { const arr = linesByMonth.get(l.month) ?? []; arr.push(l); linesByMonth.set(l.month, arr); }
@@ -57,6 +67,7 @@ export function buildPortal(a: {
     month: s.month,
     earnedCents: n(s.earnedCents), carriedInCents: n(s.carriedInCents), payableCents: n(s.payableCents), carriedOutCents: n(s.carriedOutCents),
     status: s.status ?? 'held', heldReasons: s.heldReasons ?? [],
+    paid: activePaid.has(s.month) ? { paidOn: String(activePaid.get(s.month)!.paidOn ?? ''), method: String(activePaid.get(s.month)!.method ?? 'other') } : null,
     stories: (linesByMonth.get(s.month) ?? [])
       .sort((x, y) => n(y.amountCents) - n(x.amountCents))
       .slice(0, MAX_STORIES_PER_MONTH)
@@ -76,8 +87,9 @@ export function buildPortal(a: {
     summary: {
       lifetimeEarnedCents,
       latestMonth: latest?.month ?? null,
-      payableCents: latest && latest.status === 'payable' ? latest.payableCents : 0,
+      payableCents: owedCents,
       heldCents: latest ? latest.carriedOutCents : 0,
+      paidCents,
     },
     months,
     current: { month: a.currentMonth, stories: current },
