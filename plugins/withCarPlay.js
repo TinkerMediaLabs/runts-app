@@ -71,4 +71,7 @@ const withSourceInProject = (config) =>
     return cfg;
   });
 
-module.exports = (config) => withSourceInProject(withSourceFiles(withSceneManifest(withEntitlement(config))));
+// CarPlay Audio is an Apple capability granted per App ID. A build for an App ID without it fails signing,
+// so it is switched on per environment (`carPlay` in app.config.js). When off, the config is returned untouched.
+module.exports = (config, props = {}) =>
+  props.enabled ? withSourceInProject(withSourceFiles(withSceneManifest(withEntitlement(config)))) : config;

@@ -7,6 +7,7 @@ const envConfig = {
     iosBundleId:    'com.runtsapp.myapp.dev',
     icon:           './assets/images/icon.png',
     scheme:         'runts-dev',
+    carPlay:        false, // CarPlay Audio must be ticked for this bundle ID in Apple's portal before this can be true
   },
   staging: {
     name:           'Runts-Stg',
@@ -14,6 +15,7 @@ const envConfig = {
     iosBundleId:    'com.runtsapp.myapp.staging',
     icon:           './assets/images/icon.png',
     scheme:         'runts-staging',
+    carPlay:        false,
   },
   production: {
     name:           'Runts',
@@ -21,6 +23,7 @@ const envConfig = {
     iosBundleId:    'com.runtsapp.myapp',
     icon:           './assets/images/icon.png',
     scheme:         'runts',
+    carPlay:        true,
   },
 };
 
@@ -84,7 +87,7 @@ plugins: [
     ...(config.plugins ?? []),
     '@sentry/react-native/expo',
     './plugins/withAndroidAuto', // lists the app in Android Auto
-    './plugins/withCarPlay',     // lists the app in Apple CarPlay (iOS only)
+    ['./plugins/withCarPlay', { enabled: env.carPlay }], // lists the app in Apple CarPlay (iOS only; per bundle ID)
     [
         'expo-build-properties',
         {

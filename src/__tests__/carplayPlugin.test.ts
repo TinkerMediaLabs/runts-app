@@ -85,3 +85,20 @@ describe('PhoneSceneDelegate source', () => {
     expect(PHONE_SCENE_DELEGATE).toContain('continue userActivity');
   });
 });
+
+describe('withCarPlay switch', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const withCarPlay = require('../../plugins/withCarPlay');
+
+  it('returns the config untouched when CarPlay is not enabled for the environment', () => {
+    const config = { name: 'Runts-Dev' };
+    expect(withCarPlay(config)).toBe(config);
+    expect(withCarPlay(config, { enabled: false })).toBe(config);
+    expect(config).toEqual({ name: 'Runts-Dev' });
+  });
+
+  it('changes the config when enabled', () => {
+    const out = withCarPlay({ name: 'Runts' }, { enabled: true });
+    expect(Object.keys(out.mods?.ios ?? {}).length).toBeGreaterThan(0);
+  });
+});
