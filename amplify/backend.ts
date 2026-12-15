@@ -551,6 +551,15 @@ new cognito.CfnUserPoolGroup(backend.auth.stack, 'CreatorGroup', {
   groupName: 'creator',
   description: 'Creators who can open the creator portal and see their own earnings',
 });
+
+// Every email Cognito sends (sign-up and reset codes, creator invitations) comes from "Runts <noreply@runts.app>" through Amazon SES.
+// The runts.app DOMAIN is verified in SES in us-east-2 (DKIM records in Route 53) and the account has production sending access.
+// Amplify's `senders.email` setting looks for an SES identity named exactly like the address, so the domain identity is set here directly.
+backend.auth.resources.cfnResources.cfnUserPool.emailConfiguration = {
+  emailSendingAccount: 'DEVELOPER',
+  from: 'Runts <noreply@runts.app>',
+  sourceArn: backend.auth.stack.formatArn({ service: 'ses', resource: 'identity', resourceName: 'runts.app', region: 'us-east-2' }),
+};
 const creatorLoginTable = backend.data.resources.tables['CreatorLogin'];
 const payeeStoryTable = backend.data.resources.tables['PayeeStory'];
 
