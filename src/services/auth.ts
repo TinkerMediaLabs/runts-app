@@ -15,6 +15,7 @@ import {
 } from 'aws-amplify/auth';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
+import { mfaPromptFor, type MfaPrompt } from '../lib/mfaPrompt';
 import { rememberSignInMethod } from '../lib/signInMethod';
 import { decodeAppleClaims, makeNonce, makeThrowawayPassword, fullNameOf } from '../lib/appleSignIn';
 import { uploadData, getUrl } from 'aws-amplify/storage';
@@ -138,6 +139,34 @@ export async function loginUser(email: string, password: string) {
     
     if (result.isSignedIn) await rememberSignInMethod('email');
     return result;
+}
+
+// ─── SECOND SIGN-IN STEP (authenticator app or emailed code) ───────────────────────
+// Creators and admins turn on a second step. Cognito then asks for a code (or asks which kind) after the
+// password. Everyone else never sees these steps.
+export { mfaPromptFor };
+export type { MfaPrompt };
+
+// Pick which kind of code to use when the account has both. Returns the next prompt.
+export async function chooseMfaMethod(method: 'TOTP' | 'EMAIL'): Promise<MfaPrompt> {
+    const r = await confirmSignIn({ challengeResponse: method });
+    return mfaPromptFor(r.nextStep?.signInStep);
+}
+
+// Send the 6-digit code. Returns true when sign-in is complete.
+export async function submitMfaCode(code: string): Promise<boolean> {
+    const r = await confirmSignIn({ challengeResponse: code.replace(/\s/g, '') });
+    if (r.isSignedIn) {
+        await rememberSignInMethod('email');
+        return true;
+    }
+    const again = mfaPromptFor(r.nextStep?.signInStep);
+    if (again) {
+        const e = new Error('That code did not work. Try again.');
+        (e as any).name = 'CodeMismatchException';
+        throw e;
+    }
+    throw new Error('Sign-in needs a step this app does not support yet. Use creators.runts.app or contact support.');
 }
 
 // ─── SIGN OUT ───────────────────────────────────────────

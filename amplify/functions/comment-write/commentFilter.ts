@@ -45,3 +45,23 @@ export const COMMENT_REJECTED_MESSAGE =
 export const COMMENT_MAX_LENGTH = 500;
 
 export const COMMENT_RATE_LIMIT_MESSAGE = "You're posting too quickly. Please wait a minute and try again.";
+
+// ── Links ─────────────────────────────────────────────────────────────────
+// Comments cannot hold links (spam and phishing). Checked on the raw text, before the letters-only normalizing.
+// Short endings that are also ordinary words after a full stop ("story.Me", "us.", "go.To") count only when the
+// text has a scheme or "www.", so a missing space after a full stop is not mistaken for a web address.
+export const COMMENT_LINK_MESSAGE = "Links aren't allowed in comments. Please remove the link and try again.";
+
+const LINK_TLDS = 'com|net|org|app|xyz|info|link|shop|store|online|site|click|biz';
+const SCHEME_OR_WWW = /(\b[a-z][a-z0-9+.-]{1,9}:\/\/|(^|[^a-z0-9])www\.)/i;
+const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+/i;
+const BARE_DOMAIN = new RegExp(`(^|[^a-z0-9-])[a-z0-9][a-z0-9-]*(\\.[a-z0-9-]+)*\\.(${LINK_TLDS})(?![a-z0-9])`, 'i');
+const SPELLED_OUT = /\b[a-z0-9-]+\s*(\(dot\)|\[dot\]|\bdot\b)\s*(com|net|org|app|xyz|info|link|shop|store|online|site|click|biz)\b/i;
+
+// True when the text contains a link, web address or email address.
+export function containsLink(text: string): boolean {
+  if (!text) return false;
+  return SCHEME_OR_WWW.test(text) || EMAIL.test(text) || BARE_DOMAIN.test(text) || SPELLED_OUT.test(text);
+}
+
+export const COMMENT_BAN_MESSAGE = 'Your commenting has been turned off. Contact support if you think this is a mistake.';

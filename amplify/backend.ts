@@ -28,6 +28,8 @@ import { creatorAdmin } from './functions/creator-admin/resource';
 import { creatorPortal } from './functions/creator-portal/resource';
 import { creatorSubmissions } from './functions/creator-submissions/resource';
 import { commentWrite } from './functions/comment-write/resource';
+import { reportIntake } from './functions/report-intake/resource';
+import { reportReminder } from './functions/report-reminder/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
 import { sharePreview } from './functions/share-preview/resource';
@@ -82,6 +84,8 @@ const backend = defineBackend({
   creatorSubmissions,
   sharePreview,
   commentWrite,
+  reportIntake,
+  reportReminder,
   carProgress,
   carPass,
   appleVerifyChallenge,
@@ -187,6 +191,8 @@ const commentWriteFn = backend.commentWrite.resources.lambda as lambda.Function;
 commentWriteFn.addEnvironment('COMMENT_TABLE_NAME', commentTable.tableName);
 commentWriteFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
 commentWriteFn.addEnvironment('USER_TABLE_NAME', userTable.tableName);
+commentWriteFn.addEnvironment('COMMENT_BAN_TABLE_NAME', backend.data.resources.tables['CommentBan'].tableName);
+backend.data.resources.tables['CommentBan'].grantReadData(commentWriteFn);
 commentTable.grantReadWriteData(commentWriteFn);
 storyTable.grantReadData(commentWriteFn);
 userTable.grantReadData(commentWriteFn);
@@ -724,6 +730,41 @@ storyTagTable.grantReadWriteData(dataHealthFn);
 trendingTable.grantReadData(dataHealthFn);
 alertsTopic.grantPublish(dataHealthFn);
 
+// ── comment reports: intake and reminders (specs section 99) ──
+// Moderators get an email for each valid report and a reminder while one stays open. Like the alerts topic, nothing is
+// subscribed in code: subscribe once per environment (production only) with `aws sns subscribe`.
+const moderationTopic = new sns.Topic(alertsStack, 'ModerationTopic', { displayName: 'Runts moderation' });
+const commentReportTable = backend.data.resources.tables['CommentReport'];
+
+const reportIntakeFn = backend.reportIntake.resources.lambda as lambda.Function;
+reportIntakeFn.addEnvironment('COMMENT_REPORT_TABLE_NAME', commentReportTable.tableName);
+reportIntakeFn.addEnvironment('COMMENT_TABLE_NAME', commentTable.tableName);
+reportIntakeFn.addEnvironment('MODERATION_TOPIC_ARN', moderationTopic.topicArn);
+commentReportTable.grantReadWriteData(reportIntakeFn);
+commentTable.grantReadData(reportIntakeFn);
+moderationTopic.grantPublish(reportIntakeFn);
+reportIntakeFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [`${commentReportTable.tableArn}/index/*`],
+}));
+commentReportTable.grantStreamRead(reportIntakeFn);
+reportIntakeFn.addEventSource(new DynamoEventSource(commentReportTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 10,
+  retryAttempts: 2,
+  bisectBatchOnError: true,
+  onFailure,
+}));
+
+const reportReminderFn = backend.reportReminder.resources.lambda as lambda.Function;
+reportReminderFn.addEnvironment('COMMENT_REPORT_TABLE_NAME', commentReportTable.tableName);
+reportReminderFn.addEnvironment('MODERATION_TOPIC_ARN', moderationTopic.topicArn);
+moderationTopic.grantPublish(reportReminderFn);
+reportReminderFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [`${commentReportTable.tableArn}/index/*`],
+}));
+
 const alarmsStack = backend.createStack('Alarms');
 const alarmAction = new SnsAction(alertsTopic);
 const watch = (alarm: cloudwatch.Alarm) => { alarm.addAlarmAction(alarmAction); return alarm; };
@@ -734,6 +775,8 @@ const allFunctions: Record<string, lambda.Function> = {
   ratingAggregator: backend.ratingAggregator.resources.lambda as lambda.Function,
   reactionAggregator: backend.reactionAggregator.resources.lambda as lambda.Function,
   commentCounter: backend.commentCounter.resources.lambda as lambda.Function,
+  reportIntake: reportIntakeFn,
+  reportReminder: reportReminderFn,
   tagCountAggregator: backend.tagCountAggregator.resources.lambda as lambda.Function,
   storyStatsAggregator: backend.storyStatsAggregator.resources.lambda as lambda.Function,
   followCountAggregator: backend.followCountAggregator.resources.lambda as lambda.Function,
@@ -771,6 +814,7 @@ const scheduled: Array<[string, lambda.Function, Duration, number]> = [
   ['trendingSnapshot', allFunctions.trendingSnapshot, Duration.hours(3), 1],   // runs hourly
   ['tagInsights', allFunctions.tagInsights, Duration.hours(6), 1],             // runs every 3h
   ['dataHealth', allFunctions.dataHealth, Duration.days(1), 2],                // runs daily
+  ['reportReminder', allFunctions.reportReminder, Duration.hours(12), 1],      // runs every 6h
 ];
 for (const [name, fn, period, periods] of scheduled) {
   watch(new cloudwatch.Alarm(alarmsStack, `${name}Missed`, {
