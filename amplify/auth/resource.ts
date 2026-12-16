@@ -38,9 +38,15 @@ export const auth = defineAuth({
       logoutUrls: ['runts://signout', 'runts-dev://signout', 'runts-staging://signout'],
     },
   },
-  // Two-step sign-in with an authenticator app. OPTIONAL at the pool level so listeners are never asked; creators are made to turn it on
-  // by the portal and by the creator functions (amplify/functions/shared/mfa.ts). No SMS codes.
-  multifactor: { mode: 'OPTIONAL', totp: true },
+  // Amplify refuses to enable email MFA unless a sender address is given here. The REAL email configuration (the runts.app domain identity in
+  // SES, from "Runts <noreply@runts.app>") is set in backend.ts after this and replaces what this produces, so this only satisfies the check.
+  senders: { email: { fromEmail: 'noreply@runts.app', fromName: 'Runts' } },
+  // Cognito only allows email MFA when password recovery has a method other than email. Email stays first; phone is only a fallback for
+  // someone with a verified phone number (nobody has one today), so listeners still recover by email exactly as before.
+  accountRecovery: 'EMAIL_AND_PHONE_WITHOUT_MFA',
+  // Two-step sign-in: an authenticator app OR a 6-digit code emailed through SES (no SMS: cost and SIM-swap risk). OPTIONAL at the pool level so
+  // listeners are never asked; creators are made to turn one on by the portal and by the creator functions (amplify/functions/shared/mfa.ts).
+  multifactor: { mode: 'OPTIONAL', totp: true, email: true },
   // Native Sign in with Apple on iOS (see amplify/functions/apple-auth). Email and Google sign-in are unaffected.
   triggers: {
     preSignUp: applePreSignUp,
