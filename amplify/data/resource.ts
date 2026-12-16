@@ -8,6 +8,7 @@ import { listenReport } from '../functions/listen-report/resource';
 import { creatorPool } from '../functions/creator-pool/resource';
 import { creatorAdmin } from '../functions/creator-admin/resource';
 import { creatorPortal } from '../functions/creator-portal/resource';
+import { creatorSubmissions } from '../functions/creator-submissions/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
 import { carPass } from '../functions/car-pass/resource';
@@ -918,6 +919,59 @@ Comment: a
     })
     .secondaryIndexes(index => [index('payeeId').name('byPayee')])
     .authorization(allow => [allow.group('admin').to(['read'])]),
+  // Submission: a creator's story draft, private until Runts accepts it and seeds a Story in the CMS (specs section 93). It is never a Story.
+  // Written only by the creatorSubmissions and creatorAdmin functions; admins can read it. Status: DRAFT, SUBMITTED, IN_REVIEW, CHANGES_REQUESTED,
+  // ACCEPTED, IN_PRODUCTION, DECLINED, WITHDRAWN. The text and files live in storage under submissions/{payeeId}/{id}/ (never in this table).
+  // NEW TABLE: its two indexes are final before the first production deploy (changing an index on a table with data recreates the table).
+  Submission: a
+    .model({
+      id: a.id().required(),
+      payeeId: a.string().required(),
+      status: a.string().required(),
+      title: a.string(),
+      summary: a.string(),
+      format: a.string(),
+      pov: a.string(),
+      genre: a.string(),
+      tags: a.string().array(),
+      universe: a.string(),
+      contentWarnings: a.string().array(),
+      isErotic: a.boolean(),
+      aiDisclosure: a.string(),           // HUMAN | AI_ASSISTED | AI_GENERATED: how the text was written
+      rightsConfirmed: a.boolean(),
+      rightsConfirmedAt: a.string(),
+      termsVersion: a.string(),
+      authorNote: a.string(),
+      version: a.integer(),               // number of saved text versions (v1.txt, v2.txt ...); also the guard against two saves at once
+      textKey: a.string(),
+      words: a.integer(),
+      originalKey: a.string(),            // the uploaded .docx or .txt, kept as submitted
+      originalKind: a.string(),
+      coverKey: a.string(),
+      storyId: a.string(),                // set when Runts creates the Story from this submission
+      createdIso: a.string().required(),
+      submittedAt: a.string(),
+    })
+    .secondaryIndexes(index => [
+      index('payeeId').sortKeys(['createdIso']).name('byPayee'),
+      index('status').sortKeys(['submittedAt']).name('byStatus'),
+    ])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
+  // SubmissionEvent: the history of one submission (one row per status change, with the note the author sees). Append only.
+  SubmissionEvent: a
+    .model({
+      id: a.id().required(),
+      submissionId: a.string().required(),
+      at: a.string().required(),
+      actor: a.string().required(),       // creator | admin
+      kind: a.string().required(),        // submitted, resubmitted, withdrawn, review_started, changes_requested, declined, accepted, in_production
+      fromStatus: a.string(),
+      toStatus: a.string(),
+      note: a.string(),
+      version: a.integer(),
+    })
+    .secondaryIndexes(index => [index('submissionId').sortKeys(['at']).name('bySubmission')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
   // PoolRun: one per month (id = "2026-11"). status: computing -> draft -> approved. Written only by the creatorPool function.
   // Money is in whole cents (floats hold whole numbers exactly far beyond any real amount).
   PoolRun: a
@@ -1189,6 +1243,13 @@ Comment: a
     .returns(a.string())
     .authorization(allow => [allow.group('creator')])
     .handler(a.handler.function(creatorPortal)),
+  // A creator's own story submissions: action list | get | save | uploadUrl | submit | withdraw | discard. Returns JSON. See functions/creator-submissions.
+  creatorSubmissions: a
+    .mutation()
+    .arguments({ action: a.string().required(), id: a.string(), input: a.string(), kind: a.string(), contentType: a.string(), note: a.string() })
+    .returns(a.string())
+    .authorization(allow => [allow.group('creator')])
+    .handler(a.handler.function(creatorSubmissions)),
   creatorPool: a
     .mutation()
     .arguments({ action: a.string().required(), month: a.string(), netRevenueCents: a.float(), poolBp: a.integer(), payeeId: a.string(), method: a.string(), reference: a.string(), paidOn: a.string(), reason: a.string() })

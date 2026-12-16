@@ -26,6 +26,7 @@ import { poolAggregator } from './functions/pool-aggregator/resource';
 import { creatorPool } from './functions/creator-pool/resource';
 import { creatorAdmin } from './functions/creator-admin/resource';
 import { creatorPortal } from './functions/creator-portal/resource';
+import { creatorSubmissions } from './functions/creator-submissions/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
@@ -78,6 +79,7 @@ const backend = defineBackend({
   creatorPool,
   creatorAdmin,
   creatorPortal,
+  creatorSubmissions,
   sharePreview,
   commentWrite,
   carProgress,
@@ -599,6 +601,27 @@ creatorPortalFn.addToRolePolicy(new iam.PolicyStatement({
   resources: [payeeStoryTable, poolStatementTable, payoutTable].map(tbl => `${tbl.tableArn}/index/*`),
 }));
 
+// creator-submissions: a creator's own story drafts (specs section 93). Reads and writes only the two Submission tables; files only under submissions/.
+const submissionTable = backend.data.resources.tables['Submission'];
+const submissionEventTable = backend.data.resources.tables['SubmissionEvent'];
+const creatorSubmissionsFn = backend.creatorSubmissions.resources.lambda as lambda.Function;
+creatorSubmissionsFn.addEnvironment('SUBMISSION_TABLE_NAME', submissionTable.tableName);
+creatorSubmissionsFn.addEnvironment('SUBMISSION_EVENT_TABLE_NAME', submissionEventTable.tableName);
+creatorSubmissionsFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
+creatorSubmissionsFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+creatorSubmissionsFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+creatorSubmissionsFn.addEnvironment('STORAGE_BUCKET_NAME', backend.storage.resources.bucket.bucketName);
+submissionTable.grantReadWriteData(creatorSubmissionsFn);          // Get/Put/Update/Delete/Query on the table
+submissionEventTable.grantReadWriteData(creatorSubmissionsFn);
+creatorLoginTable.grantReadData(creatorSubmissionsFn);
+creatorSubmissionsFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:GetItem'], resources: [payeeTable.tableArn] }));
+creatorSubmissionsFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:BatchGetItem'], resources: [storyTable.tableArn] }));
+// Table grants do not cover indexes: the lists go through byPayee and bySubmission.
+creatorSubmissionsFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [submissionTable, submissionEventTable].map(tbl => `${tbl.tableArn}/index/*`) }));
+backend.storage.resources.bucket.grantPut(creatorSubmissionsFn, 'submissions/*');
+backend.storage.resources.bucket.grantRead(creatorSubmissionsFn, 'submissions/*');
+backend.storage.resources.bucket.grantDelete(creatorSubmissionsFn, 'submissions/*');
+
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE
 // stream record) deletes everything the user owned, reading each table through its userId index.
@@ -706,6 +729,7 @@ const allFunctions: Record<string, lambda.Function> = {
   creatorPool: creatorPoolFn,
   creatorAdmin: creatorAdminFn,
   creatorPortal: creatorPortalFn,
+  creatorSubmissions: creatorSubmissionsFn,
   userCleanup: backend.userCleanup.resources.lambda as lambda.Function,
   eroticPin: backend.eroticPin.resources.lambda as lambda.Function,
   uploadUrl: backend.uploadUrl.resources.lambda as lambda.Function,

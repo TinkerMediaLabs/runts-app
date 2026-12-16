@@ -192,3 +192,28 @@ export function storyPrefill(f: SubmissionFields, text: string, ids: { payeeId: 
     poolPayeeId: ids.payeeId, poolAudioBy: 'RUNTS', submissionId: ids.submissionId,
   };
 }
+
+// ── History events ──
+// One row per status change (SubmissionEvent). The kind is what the author and the CMS read in the timeline.
+export const eventKind = (action: Action, from: Status): string => {
+  if (action === 'submit') return from === 'CHANGES_REQUESTED' ? 'resubmitted' : 'submitted';
+  return ({ withdraw: 'withdrawn', startReview: 'review_started', requestChanges: 'changes_requested', decline: 'declined', accept: 'accepted', markInProduction: 'in_production' } as Record<string, string>)[action];
+};
+
+// A saved file's version is in its name (v1.txt, v2.docx). A save may only use the NEXT version, so an earlier one is never overwritten.
+export const keyVersion = (key: string): number | null => {
+  const m = /\/v(\d{1,2})\.(txt|docx)$/.exec(key);
+  return m ? Number(m[1]) : null;
+};
+export const keyKind = (key: string): FileKind | null => (/\/v\d{1,2}\.txt$/.test(key) ? 'text' : /\/v\d{1,2}\.docx$/.test(key) ? 'docx' : /\/cover\.(jpg|png|webp)$/.test(key) ? 'cover' : null);
+export const nextVersion = (current: number | null | undefined) => (typeof current === 'number' && current >= 0 ? current : 0) + 1;
+
+// The files a discarded draft leaves behind in storage: every text version, plus the original upload and the cover if any.
+export function keysToDelete(payeeId: string, submissionId: string, row: { version?: number | null; originalKey?: string | null; coverKey?: string | null }): string[] {
+  const prefix = submissionPrefix(payeeId, submissionId);
+  const keys: string[] = [];
+  for (let v = 1; v <= (row.version ?? 0); v++) keys.push(`${prefix}v${v}.txt`);
+  if (row.originalKey) keys.push(row.originalKey);
+  if (row.coverKey) keys.push(row.coverKey);
+  return [...new Set(keys)];
+}

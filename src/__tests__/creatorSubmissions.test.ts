@@ -2,6 +2,7 @@ import {
   canStartNew, cleanFields, creatorCanDiscard, creatorCanEdit, creatorCanWithdraw, estimateMinutes, fileTooBig, isOwnKey, MAX_OPEN_PER_CREATOR,
   OPEN_STATUSES, planFile, planTransition, portalStatus, STATUSES, storyPrefill, submissionPrefix, submitProblems, utf8Bytes, wordCount,
   type SubmissionFields,
+  eventKind, keyKind, keyVersion, nextVersion, keysToDelete,
 } from '../../amplify/functions/creator-submissions/core';
 
 const fields = (over: Partial<SubmissionFields> = {}): SubmissionFields => ({
@@ -187,5 +188,36 @@ describe('storyPrefill', () => {
   });
   it('blank choices become empty strings the form understands', () => {
     expect(storyPrefill(fields({ format: null, pov: null }), 't', { payeeId: 'p', submissionId: 's' })).toMatchObject({ storyFormat: '', pov: '' });
+  });
+});
+
+describe('events, versions and cleanup', () => {
+  it('names each event for the timeline', () => {
+    expect(eventKind('submit', 'DRAFT')).toBe('submitted');
+    expect(eventKind('submit', 'CHANGES_REQUESTED')).toBe('resubmitted');
+    expect(eventKind('requestChanges', 'IN_REVIEW')).toBe('changes_requested');
+    expect(eventKind('markInProduction', 'ACCEPTED')).toBe('in_production');
+  });
+  it('reads the version and kind from a key', () => {
+    expect(keyVersion('submissions/p/s/v3.txt')).toBe(3);
+    expect(keyVersion('submissions/p/s/v12.docx')).toBe(12);
+    expect(keyVersion('submissions/p/s/cover.png')).toBeNull();
+    expect(keyVersion('submissions/p/s/v100.txt')).toBeNull();
+    expect(keyKind('submissions/p/s/v1.txt')).toBe('text');
+    expect(keyKind('submissions/p/s/v1.docx')).toBe('docx');
+    expect(keyKind('submissions/p/s/cover.webp')).toBe('cover');
+    expect(keyKind('submissions/p/s/notes.pdf')).toBeNull();
+  });
+  it('the next version is one more than the saved one', () => {
+    expect(nextVersion(undefined)).toBe(1);
+    expect(nextVersion(null)).toBe(1);
+    expect(nextVersion(0)).toBe(1);
+    expect(nextVersion(4)).toBe(5);
+  });
+  it('lists every file a discarded draft leaves behind', () => {
+    expect(keysToDelete('p1', 's1', { version: 2, originalKey: 'submissions/p1/s1/v2.docx', coverKey: 'submissions/p1/s1/cover.png' })).toEqual([
+      'submissions/p1/s1/v1.txt', 'submissions/p1/s1/v2.txt', 'submissions/p1/s1/v2.docx', 'submissions/p1/s1/cover.png',
+    ]);
+    expect(keysToDelete('p1', 's1', {})).toEqual([]);
   });
 });
