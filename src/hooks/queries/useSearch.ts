@@ -194,6 +194,33 @@ export function useSearchAuthors({
   });
 }
 
+export function useSearchNarrators({
+  query,
+  enabled,
+}: {
+  query: string;
+  enabled: boolean;
+}) {
+  return useInfiniteQuery({
+    queryKey: ['searchNarrators', query],
+    queryFn: async ({ pageParam }: { pageParam: string | undefined }) => {
+      const client = generateClient<Schema>();
+      const q = normalise(query);
+      // byName index (same as authors): prefix match on nameLower, server-side + paginated.
+      const key = q.length >= 2 ? { searchPk: 'ALL', nameLower: { beginsWith: q } } : { searchPk: 'ALL' };
+      const { data, nextToken } = await (client.models.Narrator as any).listNarratorBySearchPkAndNameLower(key, {
+        limit: SEARCH_PAGE_SIZE,
+        nextToken: pageParam,
+      });
+      return { items: (data ?? []) as any[], nextToken: (nextToken ?? null) as string | null };
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextToken ?? undefined,
+    enabled,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
 // Tags live in two partitions (REGULAR then EROTIC). Pages are walked REGULAR first, then EROTIC.
 type TagPage = { part: 'REGULAR' | 'EROTIC'; token?: string };
 

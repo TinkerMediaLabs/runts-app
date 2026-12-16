@@ -40,6 +40,7 @@ import { useTagNames } from '../../hooks/queries/useTagNames';
 import {
   useSearchStories,
   useSearchAuthors,
+  useSearchNarrators,
   useSearchTags,
   type SortOption,
   type DurationFilter,
@@ -48,12 +49,11 @@ import {
 import FilterChip from '../../components/common/FilterChip';
 
 import { useAuthorImage } from '../../hooks/queries/useAuthorImage';
+import { useNarratorImage } from '../../hooks/queries/useNarratorImage';
 
 import { Analytics } from '@/lib/analytics';
 
 import { spacing } from '@/theme/spacing';
-
-const { width } = Dimensions.get('window');
 
 import { useApp } from '@/context/AppContext';
 
@@ -67,15 +67,17 @@ import Icon from '@/components/common/Icon';
 // Constants
 // ---------------------------------------------------------------------------
 
-type TabId = 'stories' | 'authors' | 'tags';
+type TabId = 'stories' | 'authors' | 'narrators' | 'tags';
 
 // icon names come from the Icon component (see components/common/Icon.tsx)
-const TABS: { id: TabId; label: string; icon: any }[] = [
-  { id: 'stories', label: 'Stories', icon: 'headphones' },
-  { id: 'authors', label: 'Authors', icon: 'user-edit'  },
-  { id: 'tags',    label: 'Genres',  icon: 'tag'        },
+const TABS: { id: TabId; label: string }[] = [
+  { id: 'stories',   label: 'Stories'   },
+  { id: 'authors',   label: 'Authors'   },
+  { id: 'narrators', label: 'Narrators' },
+  { id: 'tags',      label: 'Genres'    },
 ];
-const TAB_WIDTH = width / TABS.length;
+// The tabs sit in one large pill; a tile slides between the options.
+const PILL_PAD = 4;
 
 const SORT_OPTIONS: { value: SortOption; label: string; icon: any }[] = [
   { value: 'newest',   label: 'Newest First',   icon: 'clock' },
@@ -86,11 +88,6 @@ const SORT_OPTIONS: { value: SortOption; label: string; icon: any }[] = [
 
 const DEBOUNCE_MS = 300;
 const SCRUNCH_END = 60; // scrollY value at which scrunch is complete
-
-function formatCount(count: number, hasMore?: boolean): string {
-    if (count === 0) return '0';
-    return hasMore ? `${count}+` : String(count);
-}
 
 const AnimatedFlatList = Animated.createAnimatedComponent(FlatList<any>);
 
@@ -158,6 +155,53 @@ const SearchAuthorItem = React.memo(({
         source={
           authorImageUrl
             ? { uri: authorImageUrl }
+            : require('../../../assets/images/blankprofile.png')
+        }
+        style={styles.authorAvatar}
+        accessible={false}
+        importantForAccessibility="no"
+      />
+      <View style={styles.authorInfo}>
+        <Text style={styles.authorName} numberOfLines={1}>{item.name}</Text>
+        {item.bio ? (
+          <Text style={styles.authorBio} numberOfLines={2}>{item.bio}</Text>
+        ) : null}
+      </View>
+      <Icon
+        name="chevron-right"
+        size={iconSize.xs}
+        color={colors.textSecondary}
+      />
+    </TouchableOpacity>
+  );
+});
+
+// ---------------------------------------------------------------------------
+// SearchNarratorItem
+// ---------------------------------------------------------------------------
+
+const SearchNarratorItem = React.memo(({
+  item,
+  navigation,
+}: {
+  item: any;
+  navigation: any;
+}) => {
+  const { data: narratorImageUrl } = useNarratorImage(item?.profilePicUri);
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.75}
+      onPress={() => navigation.navigate('NarratorDetails', { id: item.id })}
+      style={styles.authorItem}
+      accessibilityRole="button"
+      accessibilityLabel={`Narrator ${item.name}`}
+      accessibilityHint="Opens narrator page"
+    >
+      <CachedImage
+        source={
+          narratorImageUrl
+            ? { uri: narratorImageUrl }
             : require('../../../assets/images/blankprofile.png')
         }
         style={styles.authorAvatar}
@@ -492,14 +536,6 @@ const SearchScreen = ({ navigation }: any) => {
     },
   });
 
-  // Tab icons squish away (height 16→0, opacity 1→0, marginBottom 3→0)
-  const tabIconStyle = useAnimatedStyle(() => ({
-    height:       interpolate(scrollY.value, [0, SCRUNCH_END], [16, 0],  Extrapolation.CLAMP),
-    opacity:      interpolate(scrollY.value, [0, SCRUNCH_END * 0.6], [1, 0], Extrapolation.CLAMP),
-    marginBottom: interpolate(scrollY.value, [0, SCRUNCH_END], [3,  0],  Extrapolation.CLAMP),
-    overflow: 'hidden',
-  }));
-
   // Filter bar paddingVertical: 10 (=20 total) → 4 (=8 total)
   const filterBarScrollStyle = useAnimatedStyle(() => ({
     paddingVertical: interpolate(
@@ -514,6 +550,9 @@ const SearchScreen = ({ navigation }: any) => {
   const [activeTab, setActiveTab] = useState<TabId>('stories');
   const tabIndicatorX  = useSharedValue(0);
   const contentOpacity = useSharedValue(1);
+  // The pill's measured width decides the size of each option and how far the tile slides.
+  const [pillWidth, setPillWidth] = useState(0);
+  const segWidth = pillWidth > 0 ? (pillWidth - PILL_PAD * 2) / TABS.length : 0;
 
   const indicatorStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: tabIndicatorX.value }],
@@ -529,14 +568,21 @@ const SearchScreen = ({ navigation }: any) => {
       withTiming(0, { duration: 80  }),
       withTiming(1, { duration: 160 })
     );
-    tabIndicatorX.value = withSpring(index * TAB_WIDTH, {
-      damping: 50,
-      stiffness: 200,
+    tabIndicatorX.value = withSpring(index * segWidth, {
+      damping: 22,
+      stiffness: 240,
+      mass: 0.8,
     });
     // Re-expand the scrunch when switching tabs
     scrollY.value = withTiming(0, { duration: 200 });
     setActiveTab(tab);
-  }, [activeTab]);
+  }, [activeTab, segWidth]);
+
+  // If the pill is resized (rotation, split screen) put the tile straight on the active option.
+  useEffect(() => {
+    tabIndicatorX.value = TABS.findIndex(tb => tb.id === activeTab) * segWidth;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [segWidth]);
 
   // Filter bar tab-visibility (hidden on non-stories tabs)
   const filterBarOpacity = useSharedValue(1);
@@ -594,6 +640,17 @@ const {
 });
 
 const {
+    data: narratorData,
+    isLoading: narratorsLoading,
+    isFetchingNextPage: narratorsFetchingMore,
+    fetchNextPage: fetchMoreNarrators,
+    hasNextPage: hasMoreNarrators,
+} = useSearchNarrators({
+    query:   debouncedQuery,
+    enabled: true,
+});
+
+const {
     data: tagData,
     isLoading: tagsLoading,
     isFetchingNextPage: tagsFetchingMore,
@@ -621,6 +678,10 @@ const authorResults = useMemo(() => {
     return authorData?.pages.flatMap(p => p.items) ?? [];
 }, [authorData]);
 
+const narratorResults = useMemo(() => {
+    return narratorData?.pages.flatMap(p => p.items) ?? [];
+}, [narratorData]);
+
 const filteredTagResults = useMemo(() => {
     const all = tagData?.pages.flatMap(p => p.items) ?? [];
     return all.filter((t: any) => !t.isErotic);
@@ -633,6 +694,10 @@ const filteredTagResults = useMemo(() => {
 
   const renderAuthor = useCallback(({ item }: any) => (
     <SearchAuthorItem item={item} navigation={navigation} />
+  ), [navigation]);
+
+  const renderNarrator = useCallback(({ item }: any) => (
+    <SearchNarratorItem item={item} navigation={navigation} />
   ), [navigation]);
 
   const renderTag = useCallback(({ item }: any) => (
@@ -660,7 +725,7 @@ const filteredTagResults = useMemo(() => {
               autoFocus
               value={inputValue}
               onChangeText={setInputValue}
-              placeholder="Stories, authors, genres…"
+              placeholder="Stories, authors, narrators, genres…"
               maxLength={50}
               showClear
             />
@@ -668,38 +733,31 @@ const filteredTagResults = useMemo(() => {
         </ScreenHeader>
 
         {/* ── Tab bar ─────────────────────────────────────────────────────────
-            Icons squish away as user scrolls via tabIconStyle.
-            Labels remain visible so the user always knows the active tab. */}
-        <View style={styles.tabBar}>
-          {TABS.map((tab, i) => {
-            const isActive = activeTab === tab.id;
-            const countLabel =
-              tab.id === 'stories' ? formatCount(storyItems.length, hasMoreStories) :
-              tab.id === 'authors' ? formatCount(authorResults.length, hasMoreAuthors) :
-              formatCount(filteredTagResults.length, hasMoreTags);
-
-            return (
-              <TouchableOpacity
-                key={tab.id}
-                activeOpacity={0.7}
-                onPress={() => handleTabPress(tab.id, i)}
-                style={styles.tab}
-                accessibilityRole="tab"
-                accessibilityLabel={`${tab.label}, ${countLabel} results`}
-                accessibilityState={{ selected: isActive }}
-              >
-                <Animated.View style={tabIconStyle}>
-                  <Text style={[styles.tabCount, isActive && styles.tabCountActive]}>
-                    {countLabel}
+            One large pill; a tile slides between the options. Result counts are hidden for now. */}
+        <View style={styles.tabPillWrap}>
+          <View style={styles.tabPill} onLayout={e => setPillWidth(e.nativeEvent.layout.width)}>
+            {segWidth > 0 && (
+              <Animated.View pointerEvents="none" style={[styles.tabTile, { width: segWidth }, indicatorStyle]} />
+            )}
+            {TABS.map((tab, i) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  activeOpacity={0.7}
+                  onPress={() => handleTabPress(tab.id, i)}
+                  style={styles.tab}
+                  accessibilityRole="tab"
+                  accessibilityLabel={tab.label}
+                  accessibilityState={{ selected: isActive }}
+                >
+                  <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]} numberOfLines={1}>
+                    {tab.label}
                   </Text>
-                </Animated.View>
-                <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-          <Animated.View style={[styles.tabIndicator, indicatorStyle]} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         {/* ── Filter bar ──────────────────────────────────────────────────────
@@ -815,6 +873,43 @@ const filteredTagResults = useMemo(() => {
             )
           )}
 
+          {activeTab === 'narrators' && (
+            narratorsLoading ? (
+              <SkeletonRows count={6} />
+            ) : (
+              <AnimatedFlatList
+                data={narratorResults}
+                renderItem={renderNarrator}
+                keyExtractor={(item: any) => item.id}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                onScroll={scrollHandler}
+                scrollEventThrottle={16}
+                onEndReached={() => {
+                  if (hasMoreNarrators && !narratorsFetchingMore) fetchMoreNarrators();
+                }}
+                onEndReachedThreshold={0.4}
+                contentContainerStyle={styles.listContent}
+                ListFooterComponent={
+                  narratorsFetchingMore
+                    ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
+                    : null
+                }
+                ListEmptyComponent={
+                  <EmptyState
+                    icon={'headphones' as any}
+                    title={debouncedQuery.length >= 2
+                      ? `No narrators found for "${debouncedQuery}"`
+                      : 'Search for a narrator'}
+                    subtitle={debouncedQuery.length >= 2
+                      ? 'Try a different name'
+                      : 'Type at least 2 characters to search'}
+                  />
+                }
+              />
+            )
+          )}
+
           {activeTab === 'tags' && (
             tagsLoading ? (
               <SkeletonRows count={6} />
@@ -889,15 +984,30 @@ const filteredTagResults = useMemo(() => {
 
 const styles = StyleSheet.create({
 
-  tabBar: {
+  tabPillWrap: {
+    paddingHorizontal: spacing.margin,
+    paddingTop: 4,
+    paddingBottom: 10,
+  },
+  tabPill: {
     flexDirection: 'row',
-    position: 'relative',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    padding: PILL_PAD,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  tabTile: {
+    position: 'absolute',
+    top: PILL_PAD,
+    bottom: PILL_PAD,
+    left: PILL_PAD,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface3,
   },
   tab: {
-    width: TAB_WIDTH,
-    paddingVertical: 8,
+    flex: 1,
+    paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -905,28 +1015,10 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.caption,
     fontWeight: '600',
     color: colors.textSecondary,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   tabLabelActive: {
     color: colors.accent,
-  },
-  tabCount: {
-    fontSize: fontSizes.small,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    lineHeight: 16,
-},
-tabCountActive: {
-    color: colors.accent,
-},
-  tabIndicator: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    width: TAB_WIDTH,
-    height: 2,
-    backgroundColor: colors.accent,
-    borderRadius: 1,
   },
 
   filterBar: {
