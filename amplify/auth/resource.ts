@@ -38,6 +38,9 @@ export const auth = defineAuth({
       logoutUrls: ['runts://signout', 'runts-dev://signout', 'runts-staging://signout'],
     },
   },
+  // Two-step sign-in with an authenticator app. OPTIONAL at the pool level so listeners are never asked; creators are made to turn it on
+  // by the portal and by the creator functions (amplify/functions/shared/mfa.ts). No SMS codes.
+  multifactor: { mode: 'OPTIONAL', totp: true },
   // Native Sign in with Apple on iOS (see amplify/functions/apple-auth). Email and Google sign-in are unaffected.
   triggers: {
     preSignUp: applePreSignUp,

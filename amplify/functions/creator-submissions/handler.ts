@@ -5,6 +5,7 @@ import {
   type Action, type FileKind, type SubmissionFields,
 } from './core';
 import { createSubmission, deleteDraft, getSubmission, listEvents, listSubmissions, liveStories, payeeIdOfLogin, readPayee, updateSubmission, type SubmissionRow } from './store';
+import { requireMfa } from '../shared/mfa';
 import { deleteFiles, fileSize, readText, signedUpload } from './files';
 
 // A creator's own submissions (specs section 93). Who they are comes from the verified sign-in, never from the request.
@@ -35,6 +36,7 @@ export const handler = async (event: any): Promise<string> => {
   const groups: string[] = event.identity?.groups ?? [];
   const sub: string | undefined = event.identity?.sub;
   if (!sub || !groups.includes('creator')) throw new Error('Creators only.');
+  await requireMfa(sub);
   const payeeId = await payeeIdOfLogin(sub);
   const payee = payeeId ? await readPayee(payeeId) : null;
   if (!payeeId || !payee) throw new Error('This login is not linked to a payee yet. Contact Runts.');

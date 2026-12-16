@@ -594,6 +594,7 @@ creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({
 
 // creator-portal: a creator's own earnings (read only).
 const creatorPortalFn = backend.creatorPortal.resources.lambda as lambda.Function;
+creatorPortalFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
 creatorPortalFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
 creatorPortalFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
 creatorPortalFn.addEnvironment('PAYEE_STORY_TABLE_NAME', payeeStoryTable.tableName);
@@ -613,6 +614,7 @@ creatorPortalFn.addToRolePolicy(new iam.PolicyStatement({
 const submissionTable = backend.data.resources.tables['Submission'];
 const submissionEventTable = backend.data.resources.tables['SubmissionEvent'];
 const creatorSubmissionsFn = backend.creatorSubmissions.resources.lambda as lambda.Function;
+creatorSubmissionsFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
 creatorSubmissionsFn.addEnvironment('SUBMISSION_TABLE_NAME', submissionTable.tableName);
 creatorSubmissionsFn.addEnvironment('SUBMISSION_EVENT_TABLE_NAME', submissionEventTable.tableName);
 creatorSubmissionsFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
@@ -629,6 +631,11 @@ creatorSubmissionsFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamo
 backend.storage.resources.bucket.grantPut(creatorSubmissionsFn, 'submissions/*');
 backend.storage.resources.bucket.grantRead(creatorSubmissionsFn, 'submissions/*');
 backend.storage.resources.bucket.grantDelete(creatorSubmissionsFn, 'submissions/*');
+
+// Creator functions check that two-step sign-in is on (functions/shared/mfa.ts): read the user's own settings, nothing else.
+for (const fn of [creatorPortalFn, creatorSubmissionsFn]) {
+  fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['cognito-idp:AdminGetUser'], resources: [backend.auth.resources.userPool.userPoolArn] }));
+}
 
 // ── user-cleanup ──────────────────────────────────────────────────────────
 // Account deletion only removes the User row from the app; this Lambda (fired by that row's REMOVE

@@ -6,11 +6,14 @@ jest.mock('../../amplify/functions/creator-portal/store', () => ({
   approvedMonths: jest.fn(), payeeIdOfLogin: jest.fn(), payeeStoryIds: jest.fn(), readCurrent: jest.fn(), readLines: jest.fn(),
   readPayee: jest.fn(), readStatements: jest.fn(), readTitles: jest.fn(), readPayouts: jest.fn(),
 }));
+jest.mock('../../amplify/functions/shared/mfa', () => ({ requireMfa: jest.fn() }));
+import * as mfa from '../../amplify/functions/shared/mfa';
 import * as admin from '../../amplify/functions/creator-admin/store';
 import * as portal from '../../amplify/functions/creator-portal/store';
 import { handler as adminHandler } from '../../amplify/functions/creator-admin/handler';
 import { handler as portalHandler } from '../../amplify/functions/creator-portal/handler';
 
+const M = mfa as jest.Mocked<typeof mfa>;
 const A = admin as jest.Mocked<typeof admin>;
 const P = portal as jest.Mocked<typeof portal>;
 const adminId = { groups: ['admin'], username: 'randy' };
@@ -18,6 +21,7 @@ const call = (args: any, identity: any = adminId) => adminHandler({ identity, ar
 
 beforeEach(() => {
   jest.resetAllMocks();
+  M.requireMfa.mockResolvedValue(undefined);
   A.payeeRow.mockResolvedValue({ id: 'p1', name: 'Ann', email: null });
   A.loginOfPayee.mockResolvedValue(null);
   A.emailBelongsToOtherPayee.mockResolvedValue(false);
@@ -93,6 +97,12 @@ describe('creatorAdmin', () => {
 
 describe('creatorPortal', () => {
   const me = { sub: 'sub-1', groups: ['creator'] };
+  it('shows nothing until two-step sign-in is on', async () => {
+    M.requireMfa.mockRejectedValue(new Error('MFA_REQUIRED: Turn on two-step sign-in in the creator portal first.'));
+    await expect(portalHandler({ identity: me })).rejects.toThrow('MFA_REQUIRED');
+    expect(M.requireMfa).toHaveBeenCalledWith('sub-1');
+    expect(P.payeeIdOfLogin).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     P.payeeIdOfLogin.mockResolvedValue('p1');
     P.readPayee.mockResolvedValue({ id: 'p1', name: 'Ann', agreementSignedAt: 'x', taxOnFile: true, payoutReady: true });
