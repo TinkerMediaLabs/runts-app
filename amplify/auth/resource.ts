@@ -38,6 +38,9 @@ export const auth = defineAuth({
       logoutUrls: ['runts://signout', 'runts-dev://signout', 'runts-staging://signout'],
     },
   },
+  // Amplify refuses to enable email MFA unless a sender address is given here. The REAL email configuration (the runts.app domain identity in
+  // SES, from "Runts <noreply@runts.app>") is set in backend.ts after this and replaces what this produces, so this only satisfies the check.
+  senders: { email: { fromEmail: 'noreply@runts.app', fromName: 'Runts' } },
   // Two-step sign-in: an authenticator app OR a 6-digit code emailed through SES (no SMS: cost and SIM-swap risk). OPTIONAL at the pool level so
   // listeners are never asked; creators are made to turn one on by the portal and by the creator functions (amplify/functions/shared/mfa.ts).
   multifactor: { mode: 'OPTIONAL', totp: true, email: true },
