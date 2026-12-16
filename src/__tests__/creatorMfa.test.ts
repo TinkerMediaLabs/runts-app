@@ -3,17 +3,19 @@ jest.mock('@aws-sdk/client-cognito-identity-provider', () => ({
   CognitoIdentityProviderClient: jest.fn(() => ({ send: (...args: unknown[]) => mockSend(...args) })),
   AdminGetUserCommand: jest.fn((input: unknown) => ({ input })),
 }));
-import { forgetMfaCache, hasTotp, MFA_REQUIRED, requireMfa } from '../../amplify/functions/shared/mfa';
+import { forgetMfaCache, hasSecondFactor, MFA_REQUIRED, requireMfa } from '../../amplify/functions/shared/mfa';
 
 beforeEach(() => { mockSend.mockReset(); forgetMfaCache(); process.env.USER_POOL_ID = 'pool-1'; });
 
-describe('hasTotp', () => {
-  it('is true only when the authenticator app is on', () => {
-    expect(hasTotp(['SOFTWARE_TOKEN_MFA'])).toBe(true);
-    expect(hasTotp(['SMS_MFA'])).toBe(false);
-    expect(hasTotp([])).toBe(false);
-    expect(hasTotp(undefined)).toBe(false);
-    expect(hasTotp('SOFTWARE_TOKEN_MFA')).toBe(false);
+describe('hasSecondFactor', () => {
+  it('is true when the authenticator app or emailed codes are on, and not for SMS or nothing', () => {
+    expect(hasSecondFactor(['SOFTWARE_TOKEN_MFA'])).toBe(true);
+    expect(hasSecondFactor(['EMAIL_OTP'])).toBe(true);
+    expect(hasSecondFactor(['SMS_MFA', 'EMAIL_OTP'])).toBe(true);
+    expect(hasSecondFactor(['SMS_MFA'])).toBe(false);
+    expect(hasSecondFactor([])).toBe(false);
+    expect(hasSecondFactor(undefined)).toBe(false);
+    expect(hasSecondFactor('SOFTWARE_TOKEN_MFA')).toBe(false);
   });
 });
 
@@ -25,6 +27,10 @@ describe('requireMfa', () => {
     expect(mockSend).toHaveBeenCalledTimes(1);
     await requireMfa('sub-1', 1000 + 301_000);
     expect(mockSend).toHaveBeenCalledTimes(2);
+  });
+  it('lets a creator with emailed codes through', async () => {
+    mockSend.mockResolvedValue({ UserMFASettingList: ['EMAIL_OTP'] });
+    await expect(requireMfa('sub-5', 1)).resolves.toBeUndefined();
   });
   it('refuses a creator without it, and checks again next time (a "no" is never remembered)', async () => {
     mockSend.mockResolvedValue({ UserMFASettingList: undefined });
