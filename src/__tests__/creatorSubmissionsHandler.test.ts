@@ -5,10 +5,13 @@ jest.mock('../../amplify/functions/creator-submissions/store', () => ({
 jest.mock('../../amplify/functions/creator-submissions/files', () => ({
   deleteFiles: jest.fn(), fileSize: jest.fn(), readText: jest.fn(), signedUpload: jest.fn(),
 }));
+jest.mock('../../amplify/functions/shared/mfa', () => ({ requireMfa: jest.fn() }));
+import * as mfa from '../../amplify/functions/shared/mfa';
 import * as store from '../../amplify/functions/creator-submissions/store';
 import * as files from '../../amplify/functions/creator-submissions/files';
 import { handler } from '../../amplify/functions/creator-submissions/handler';
 
+const M = mfa as jest.Mocked<typeof mfa>;
 const S = store as jest.Mocked<typeof store>;
 const F = files as jest.Mocked<typeof files>;
 const me = { groups: ['creator'], sub: 'sub-1' };
@@ -21,6 +24,7 @@ const input = (o: any) => JSON.stringify(o);
 
 beforeEach(() => {
   jest.resetAllMocks();
+  M.requireMfa.mockResolvedValue(undefined);
   S.payeeIdOfLogin.mockResolvedValue('p1');
   S.readPayee.mockResolvedValue({ id: 'p1', agreementSignedAt: '2026-12-01T00:00:00Z' });
   S.listSubmissions.mockResolvedValue([]);
@@ -44,6 +48,12 @@ describe('who may call', () => {
     await expect(call({ action: 'list' })).rejects.toThrow('not linked to a payee');
     S.payeeIdOfLogin.mockResolvedValue('p1'); S.readPayee.mockResolvedValue(null);
     await expect(call({ action: 'list' })).rejects.toThrow('not linked to a payee');
+  });
+  it('does nothing until two-step sign-in is on, and checks it before reading anything', async () => {
+    M.requireMfa.mockRejectedValue(new Error('MFA_REQUIRED: Turn on two-step sign-in in the creator portal first.'));
+    await expect(call({ action: 'list' })).rejects.toThrow('MFA_REQUIRED');
+    expect(M.requireMfa).toHaveBeenCalledWith('sub-1');
+    expect(S.payeeIdOfLogin).not.toHaveBeenCalled();
   });
   it('refuses an unknown action', async () => expect(call({ action: 'delete' })).rejects.toThrow('Unknown action'));
 });
