@@ -63,3 +63,5 @@ export function containsLink(text: string): boolean {
   if (!text) return false;
   return SCHEME_OR_WWW.test(text) || EMAIL.test(text) || BARE_DOMAIN.test(text) || SPELLED_OUT.test(text);
 }
+
+export const COMMENT_BAN_MESSAGE = 'Your commenting has been turned off. Contact support if you think this is a mistake.';

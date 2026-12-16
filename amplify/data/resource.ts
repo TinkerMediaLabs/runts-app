@@ -220,6 +220,20 @@ Comment: a
       allow.group('admin').to(['read', 'update', 'delete']),
     ]),
 
+  // ── CommentBan ────────────────────────────────────────────────────────────
+  // A listener whose commenting a moderator has turned off. id = that person's user id (so comment-write can look
+  // them up with one read and there is no index). `until` empty means permanent. Admins only: app users cannot
+  // read or change it, so a banned person cannot lift their own ban.
+  CommentBan: a
+    .model({
+      userName: a.string(),
+      reason: a.string(),
+      until: a.datetime(),
+      bannedAt: a.datetime(),
+      bannedBy: a.string(),
+    })
+    .authorization(allow => [allow.group('admin')]),
+
   // ── UserBlock ─────────────────────────────────────────────────────────────
   // A listener hiding another listener's comments. userId is the blocker.
   UserBlock: a

@@ -191,6 +191,8 @@ const commentWriteFn = backend.commentWrite.resources.lambda as lambda.Function;
 commentWriteFn.addEnvironment('COMMENT_TABLE_NAME', commentTable.tableName);
 commentWriteFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
 commentWriteFn.addEnvironment('USER_TABLE_NAME', userTable.tableName);
+commentWriteFn.addEnvironment('COMMENT_BAN_TABLE_NAME', backend.data.resources.tables['CommentBan'].tableName);
+backend.data.resources.tables['CommentBan'].grantReadData(commentWriteFn);
 commentTable.grantReadWriteData(commentWriteFn);
 storyTable.grantReadData(commentWriteFn);
 userTable.grantReadData(commentWriteFn);

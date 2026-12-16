@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
-import { COMMENT_RATE_LIMIT_MESSAGE } from './commentFilter';
-import { cleanContent, cleanId, displayName, isRateLimited, RATE_LIMIT_COUNT, CommentError } from './core';
+import { COMMENT_RATE_LIMIT_MESSAGE, COMMENT_BAN_MESSAGE } from './commentFilter';
+import { cleanContent, cleanId, displayName, isRateLimited, isBanActive, RATE_LIMIT_COUNT, CommentError } from './core';
 
 // postComment / editComment. The author always comes from the sign-in (never from the request), so a
 // modified app cannot post as someone else, skip the word filter or the length limit, or flood a story.
@@ -9,6 +9,7 @@ const db = new DynamoDBClient({});
 const COMMENT_TABLE = process.env.COMMENT_TABLE_NAME!;
 const STORY_TABLE = process.env.STORY_TABLE_NAME!;
 const USER_TABLE = process.env.USER_TABLE_NAME!;
+const BAN_TABLE = process.env.COMMENT_BAN_TABLE_NAME!;
 
 const shape = (c: { id: string; content: string; userName: string; createdAt: string }) => c;
 
@@ -21,6 +22,7 @@ export const handler = async (event: any) => {
   const args = event.arguments ?? {};
 
   try {
+    await assertNotBanned(sub);
     if (field === 'postComment') return await postComment(sub, username, args);
     if (field === 'editComment') return await editComment(sub, args);
     throw new Error('Unknown request');
@@ -29,6 +31,17 @@ export const handler = async (event: any) => {
     throw err;
   }
 };
+
+// A moderator can turn a person's commenting off (CommentBan, id = their user id); checked for posting and editing.
+async function assertNotBanned(sub: string) {
+  const res = await db.send(new GetItemCommand({
+    TableName: BAN_TABLE,
+    Key: { id: { S: sub } },
+    ProjectionExpression: '#u',
+    ExpressionAttributeNames: { '#u': 'until' },
+  }));
+  if (res.Item && isBanActive({ until: res.Item.until?.S ?? null }, Date.now())) throw new CommentError(COMMENT_BAN_MESSAGE);
+}
 
 async function postComment(sub: string, username: string, args: any) {
   const storyId = cleanId(args.storyId);
