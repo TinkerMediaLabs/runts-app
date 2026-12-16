@@ -1,5 +1,7 @@
 import {
   isCommentAllowed,
+  containsLink,
+  COMMENT_LINK_MESSAGE,
   COMMENT_REJECTED_MESSAGE,
   COMMENT_MAX_LENGTH,
 } from './commentFilter';
@@ -20,6 +22,7 @@ export function cleanContent(raw: unknown): string {
   const text = raw.trim();
   if (!text) throw new CommentError('Write a comment first.');
   if (text.length > COMMENT_MAX_LENGTH) throw new CommentError(`Comments can be up to ${COMMENT_MAX_LENGTH} characters.`);
+  if (containsLink(text)) throw new CommentError(COMMENT_LINK_MESSAGE);
   if (!isCommentAllowed(text)) throw new CommentError(COMMENT_REJECTED_MESSAGE);
   return text;
 }

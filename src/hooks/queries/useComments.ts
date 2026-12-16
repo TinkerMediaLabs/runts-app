@@ -1,5 +1,5 @@
 import { generateClient } from 'aws-amplify/data';
-import { isCommentAllowed, COMMENT_REJECTED_MESSAGE } from '../../lib/commentFilter';
+import { isCommentAllowed, containsLink, COMMENT_REJECTED_MESSAGE, COMMENT_LINK_MESSAGE } from '../../lib/commentFilter';
 import { getCurrentUser } from 'aws-amplify/auth';
 import { useIsGuest } from '../../lib/dataAccess';
 import type { Schema } from '../../../amplify/data/resource';
@@ -46,6 +46,7 @@ export function usePostComment() {
       content: string;
       anonymous?: boolean;
     }) => {
+      if (containsLink(content)) throw new Error(COMMENT_LINK_MESSAGE);
       if (!isCommentAllowed(content)) throw new Error(COMMENT_REJECTED_MESSAGE);
       const client = generateClient<Schema>();
       return unwrap(await client.mutations.postComment({ storyId, content, anonymous: !!anonymous }), 'Post comment');
@@ -71,6 +72,7 @@ export function useUpdateComment() {
       content: string;
       storyId: string;
     }) => {
+      if (containsLink(content)) throw new Error(COMMENT_LINK_MESSAGE);
       if (!isCommentAllowed(content)) throw new Error(COMMENT_REJECTED_MESSAGE);
       const client = generateClient<Schema>();
       return unwrap(await client.mutations.editComment({ id, content }), 'Edit comment');
