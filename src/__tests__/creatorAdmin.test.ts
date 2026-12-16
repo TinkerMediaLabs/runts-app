@@ -42,6 +42,17 @@ describe('planInvite', () => {
   it('links an existing email and password account instead of creating a second one', () => {
     expect(planInvite('ann@x.com', ctx({ users: [user()] }))).toEqual({ ok: true, action: 'link', sub: 'sub-1', username: 'u-1' });
   });
+  it('links an account made by Sign in with Apple like any email account (it is a normal confirmed user with a verified email)', () => {
+    // The app creates Apple users through sign-up with autoConfirm and autoVerifyEmail (functions/apple-auth/pre-signup), so they look like
+    // this. They have no password they know: the CMS tells the admin to have them use "Forgot your password?" on the portal once.
+    const apple = user({ username: '01eb6550-c0f1-7011-1a64-19b26a414877', sub: '01eb6550-c0f1-7011-1a64-19b26a414877' });
+    expect(planInvite('ann@x.com', ctx({ users: [apple] }))).toEqual({ ok: true, action: 'link', sub: apple.sub, username: apple.username });
+  });
+  it('does not link an account whose email was never confirmed', () => {
+    const out = planInvite('ann@x.com', ctx({ users: [user({ status: 'UNCONFIRMED', emailVerified: false })] }));
+    expect(out.ok).toBe(false);
+    expect((out as any).error).toMatch(/not confirmed/);
+  });
   it('refuses an email that only signs in with Google', () => {
     const out = planInvite('ann@x.com', ctx({ users: [user({ username: 'Google_123' })] }));
     expect(out.ok).toBe(false);

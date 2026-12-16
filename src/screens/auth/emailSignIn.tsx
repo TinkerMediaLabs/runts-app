@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import useStyles from '../../theme/authStyles';
 import Button from '@/components/common/Button';
 import { TextField, PasswordField } from '../../components/common/AuthInput';
-import { loginUser } from '../../services/auth';
+import { loginUser, mfaPromptFor, chooseMfaMethod, submitMfaCode, type MfaPrompt } from '../../services/auth';
 import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
@@ -20,6 +20,8 @@ const EmailSignIn = ({ navigation }: any) => {
     const [password, setPassword] = useState('');
     const [loading, setLoading]   = useState(false);
     const [error, setError]       = useState('');
+    const [mfa, setMfa]           = useState<MfaPrompt>(null);
+    const [code, setCode]         = useState('');
 
     const opacity    = useSharedValue(0);
     const translateY = useSharedValue(30);
@@ -42,7 +44,9 @@ const EmailSignIn = ({ navigation }: any) => {
         setLoading(true); setError('');
         btnScale.value = withSequence(withTiming(0.96, { duration: 100 }), withSpring(1));
         try {
-            await loginUser(email.replace(/ /g, ''), password);
+            const result = await loginUser(email.replace(/ /g, ''), password);
+            const prompt = mfaPromptFor(result.nextStep?.signInStep);
+            if (!result.isSignedIn && prompt) { setMfa(prompt); setCode(''); }
        } catch (err: any) {
             if (err?.name === 'UserNotConfirmedException') {
                 navigation.navigate('ConfirmEmail', { email: email.replace(/ /g, '') });
@@ -52,6 +56,62 @@ const EmailSignIn = ({ navigation }: any) => {
         }
                 setLoading(false);
             };
+
+    const handleCode = async () => {
+        if (!code.trim()) { setError('Enter the 6-digit code.'); return; }
+        setLoading(true); setError('');
+        try {
+            await submitMfaCode(code);
+        } catch (err: any) {
+            setError(err?.message || 'That code did not work. Try again.');
+        }
+        setLoading(false);
+    };
+
+    const pickMethod = async (m: 'TOTP' | 'EMAIL') => {
+        setLoading(true); setError('');
+        try { setMfa(await chooseMfaMethod(m)); setCode(''); }
+        catch (err: any) { setError(err?.message || 'Could not continue. Go back and try again.'); }
+        setLoading(false);
+    };
+
+    const backToPassword = () => { setMfa(null); setCode(''); setError(''); };
+
+    if (mfa) {
+        return (
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessibilityRole="none">
+                <LinearGradient colors={['#000000', '#050505', '#0a0a0a']} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+                    <StatusBar style="light" backgroundColor="transparent" />
+                    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+                        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                            <Text style={[styles.title, s.heading]}>Enter your code</Text>
+                            {error ? <View style={s.errorBox} accessibilityRole="alert" accessibilityLiveRegion="assertive"><Text style={s.errorText}>{error}</Text></View> : null}
+                            {mfa === 'SELECT' ? (
+                                <>
+                                    <Text style={s.linkText}>How would you like to get your code?</Text>
+                                    <Button label="Authenticator app" onPress={() => pickMethod('TOTP')} style={s.button} />
+                                    <View style={{ height: 12 }} />
+                                    <Button label="Email me a code" onPress={() => pickMethod('EMAIL')} style={s.button} />
+                                </>
+                            ) : (
+                                <>
+                                    <Text style={[s.linkText, { marginTop: 0, marginBottom: 20 }]}>
+                                        {mfa === 'EMAIL' ? 'We emailed you a 6-digit code.' : 'Open your authenticator app and enter the 6-digit code.'}
+                                    </Text>
+                                    <TextField label="Code" value={code} onChangeText={setCode} placeholder="123456" keyboardType="number-pad" autoCapitalize="none" autoCorrect={false} />
+                                    <View style={{ height: 24 }} />
+                                    {loading ? <ActivityIndicator size="small" color={colors.accent} /> : <Button label="Continue" onPress={handleCode} glow style={s.button} />}
+                                </>
+                            )}
+                            <TouchableOpacity onPress={backToPassword} accessibilityRole="button" accessibilityLabel="Back to sign in">
+                                <Text style={s.backText}>Back to sign in</Text>
+                            </TouchableOpacity>
+                        </ScrollView>
+                    </KeyboardAvoidingView>
+                </LinearGradient>
+            </TouchableWithoutFeedback>
+        );
+    }
 
     return (
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessibilityRole="none">
