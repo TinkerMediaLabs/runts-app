@@ -16,7 +16,7 @@ function view(r: SubmissionRow, live: boolean) {
   const status = portalStatus(r.status, live);
   return {
     id: r.id, status, statusLabel: PORTAL_LABEL[status], title: r.title ?? '', summary: r.summary ?? '', format: r.format ?? null, pov: r.pov ?? null,
-    genre: r.genre ?? null, tags: r.tags ?? [], universe: r.universe ?? null, contentWarnings: r.contentWarnings ?? [], isErotic: r.isErotic === true,
+    genre: r.genre ?? null, secondaryGenre: r.secondaryGenre ?? null, mood: r.mood ?? null, tone: r.tone ?? null, setting: r.setting ?? null, tags: r.tags ?? [], universe: r.universe ?? null, contentWarnings: r.contentWarnings ?? [], isErotic: r.isErotic === true,
     aiDisclosure: r.aiDisclosure ?? null, rightsConfirmed: r.rightsConfirmed === true, termsVersion: r.termsVersion ?? null, authorNote: r.authorNote ?? null,
     version: r.version ?? 0, words: r.words ?? 0, minutes: estimateMinutes(r.words ?? 0), hasText: !!r.textKey, originalKind: r.originalKind ?? null, hasCover: !!r.coverKey,
     createdIso: r.createdIso, submittedAt: r.submittedAt ?? null,
@@ -84,7 +84,7 @@ export const handler = async (event: any): Promise<string> => {
     }
 
     const patch: Record<string, unknown> = {
-      title: f.title || null, summary: f.summary || null, format: f.format, pov: f.pov, genre: f.genre, tags: f.tags.length ? f.tags : null,
+      title: f.title || null, summary: f.summary || null, format: f.format, pov: f.pov, genre: f.genre, secondaryGenre: f.secondaryGenre, mood: f.mood, tone: f.tone, setting: f.setting, tags: f.tags.length ? f.tags : null,
       universe: f.universe, contentWarnings: f.contentWarnings.length ? f.contentWarnings : null, isErotic: f.isErotic, aiDisclosure: f.aiDisclosure,
       rightsConfirmed: f.rightsConfirmed, rightsConfirmedAt: f.rightsConfirmed ? (row.rightsConfirmed ? row.rightsConfirmedAt ?? now : now) : null,
       termsVersion: f.termsVersion, authorNote: f.authorNote,

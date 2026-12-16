@@ -32,7 +32,7 @@ export async function submissionRead(a: any): Promise<string> {
   const prefill = cleaned.ok ? storyPrefill(cleaned.value as SubmissionFields, text, { payeeId: r.payeeId, submissionId: r.id }) : null;
   return JSON.stringify({
     id: r.id, status: r.status, payeeId: r.payeeId, payeeName: payee?.name ?? '', payeeEmail: payee?.email ?? null, storyId: r.storyId ?? null,
-    words: r.words ?? 0, version: r.version ?? 0, originalKind: r.originalKind ?? null, originalUrl, coverUrl, text, prefill,
+    authorNote: r.authorNote ?? null, words: r.words ?? 0, version: r.version ?? 0, originalKind: r.originalKind ?? null, originalUrl, coverUrl, text, prefill,
     events: events.sort((x, y) => (x.at < y.at ? -1 : 1)),
   });
 }

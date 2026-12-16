@@ -138,6 +138,11 @@ describe('save', () => {
     await call({ action: 'save', id: 's1', input: input({ fields: {}, originalKey: 'submissions/p1/s1/v1.docx', coverKey: 'submissions/p1/s1/cover.png' }) });
     expect(S.updateSubmission).toHaveBeenCalledWith('s1', expect.anything(), expect.objectContaining({ originalKey: 'submissions/p1/s1/v1.docx', originalKind: 'docx', coverKey: 'submissions/p1/s1/cover.png' }), expect.any(String));
   });
+  it('saves the author’s tagging ideas as plain text', async () => {
+    S.getSubmission.mockResolvedValue(row() as any);
+    await call({ action: 'save', id: 's1', input: input({ fields: { genre: 'Sci-fi', secondaryGenre: 'Horror', mood: 'Tense', tone: 'Dark', setting: 'Mars' } }) });
+    expect(S.updateSubmission).toHaveBeenCalledWith('s1', expect.anything(), expect.objectContaining({ genre: 'Sci-fi', secondaryGenre: 'Horror', mood: 'Tense', tone: 'Dark', setting: 'Mars' }), expect.any(String));
+  });
   it('refuses bad fields and unreadable input', async () => {
     S.getSubmission.mockResolvedValue(row() as any);
     await expect(call({ action: 'save', id: 's1', input: input({ fields: { format: 'EPIC' } }) })).rejects.toThrow('not a valid choice');

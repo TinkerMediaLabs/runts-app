@@ -15,7 +15,7 @@ const T = {
 const m = (o: Record<string, unknown>) => marshall(o, { removeUndefinedValues: true });
 
 export type SubmissionRow = {
-  id: string; payeeId: string; status: Status; title?: string; summary?: string; format?: string; pov?: string; genre?: string; tags?: string[];
+  id: string; payeeId: string; status: Status; title?: string; summary?: string; format?: string; pov?: string; genre?: string; secondaryGenre?: string; mood?: string; tone?: string; setting?: string; tags?: string[];
   universe?: string; contentWarnings?: string[]; isErotic?: boolean; aiDisclosure?: string; rightsConfirmed?: boolean; rightsConfirmedAt?: string;
   termsVersion?: string; authorNote?: string; version?: number; textKey?: string; words?: number; originalKey?: string; originalKind?: string;
   coverKey?: string; storyId?: string; createdIso: string; submittedAt?: string;

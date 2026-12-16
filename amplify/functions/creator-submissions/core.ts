@@ -59,11 +59,13 @@ export const PORTAL_LABEL: Record<PortalStatus, string> = {
 export const FORMATS = ['SHORT_STORY', 'NOVELLA', 'FLASH_FICTION'] as const;
 export const POVS = ['THIRD_PERSON', 'SECOND_PERSON', 'FIRST_PERSON', 'MULTIPLE_POV'] as const;
 export const AI_DISCLOSURES = ['HUMAN', 'AI_ASSISTED', 'AI_GENERATED'] as const;       // how the TEXT was written (narration is Runts' side)
-export const LIMITS = { title: 120, summary: 600, genre: 60, universe: 80, tag: 40, tags: 8, warning: 40, warnings: 10, authorNote: 1000, termsVersion: 20 };
+export const LIMITS = { title: 120, summary: 600, genre: 60, secondary: 60, mood: 60, tone: 60, setting: 60, universe: 80, tag: 40, tags: 8, warning: 40, warnings: 10, authorNote: 1000, termsVersion: 20 };
 
 export type SubmissionFields = {
   title: string; summary: string; format: (typeof FORMATS)[number] | null; pov: (typeof POVS)[number] | null;
-  genre: string | null; tags: string[]; universe: string | null; contentWarnings: string[];
+  // The author's tagging ideas, as plain text. Runts alone chooses the real tags; these only help the editor (shown on the story form).
+  genre: string | null; secondaryGenre: string | null; mood: string | null; tone: string | null; setting: string | null;
+  tags: string[]; universe: string | null; contentWarnings: string[];
   isErotic: boolean; aiDisclosure: (typeof AI_DISCLOSURES)[number] | null;
   rightsConfirmed: boolean; termsVersion: string | null; authorNote: string | null;
 };
@@ -99,6 +101,15 @@ export function cleanFields(input: any): { ok: true; value: SubmissionFields } |
   if (summary.length > LIMITS.summary) errors.push(`The summary can be at most ${LIMITS.summary} characters.`);
   const genre = str(i.genre) || null;
   if (genre && genre.length > LIMITS.genre) errors.push(`The genre can be at most ${LIMITS.genre} characters.`);
+  const plain = (v: unknown, max: number, label: string) => {
+    const t = str(v) || null;
+    if (t && t.length > max) errors.push(`${label} can be at most ${max} characters.`);
+    return t;
+  };
+  const secondaryGenre = plain(i.secondaryGenre, LIMITS.secondary, 'The secondary genre');
+  const mood = plain(i.mood, LIMITS.mood, 'The mood');
+  const tone = plain(i.tone, LIMITS.tone, 'The tone');
+  const setting = plain(i.setting, LIMITS.setting, 'The setting');
   const universe = str(i.universe) || null;
   if (universe && universe.length > LIMITS.universe) errors.push(`The universe can be at most ${LIMITS.universe} characters.`);
   const authorNote = typeof i.authorNote === 'string' ? i.authorNote.trim() || null : null;
@@ -106,7 +117,7 @@ export function cleanFields(input: any): { ok: true; value: SubmissionFields } |
   const termsVersion = str(i.termsVersion) || null;
   if (termsVersion && termsVersion.length > LIMITS.termsVersion) errors.push('Not a valid terms version.');
   const value: SubmissionFields = {
-    title, summary, genre, universe, authorNote, termsVersion,
+    title, summary, genre, secondaryGenre, mood, tone, setting, universe, authorNote, termsVersion,
     format: oneOf(i.format, FORMATS, 'Format', errors),
     pov: oneOf(i.pov, POVS, 'Point of view', errors),
     aiDisclosure: oneOf(i.aiDisclosure, AI_DISCLOSURES, 'The AI disclosure', errors),
@@ -182,13 +193,15 @@ export function submitProblems(f: SubmissionFields, ctx: SubmitContext): string[
 // Story, and an admin adds audio, preview, tags and then publishes. licenseType 'licensed' is the owner's decision (Dec 15).
 export type StoryPrefill = {
   title: string; summary: string; transcript: string; storyFormat: string; pov: string; isErotic: boolean; contentWarnings: string[];
-  licenseType: 'licensed'; live: false; universeName: string | null; suggestedGenre: string | null; suggestedTags: string[];
+  licenseType: 'licensed'; live: false; universeName: string | null; suggestedGenre: string | null; suggestedSecondary: string | null; suggestedMood: string | null;
+  suggestedTone: string | null; suggestedSetting: string | null; suggestedTags: string[];
   poolPayeeId: string; poolAudioBy: 'RUNTS'; submissionId: string;
 };
 export function storyPrefill(f: SubmissionFields, text: string, ids: { payeeId: string; submissionId: string }): StoryPrefill {
   return {
     title: f.title, summary: f.summary, transcript: text, storyFormat: f.format ?? '', pov: f.pov ?? '', isErotic: f.isErotic,
-    contentWarnings: f.contentWarnings, licenseType: 'licensed', live: false, universeName: f.universe, suggestedGenre: f.genre, suggestedTags: f.tags,
+    contentWarnings: f.contentWarnings, licenseType: 'licensed', live: false, universeName: f.universe, suggestedGenre: f.genre, suggestedSecondary: f.secondaryGenre, suggestedMood: f.mood,
+    suggestedTone: f.tone, suggestedSetting: f.setting, suggestedTags: f.tags,
     poolPayeeId: ids.payeeId, poolAudioBy: 'RUNTS', submissionId: ids.submissionId,
   };
 }

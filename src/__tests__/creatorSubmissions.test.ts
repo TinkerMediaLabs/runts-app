@@ -6,7 +6,7 @@ import {
 } from '../../amplify/functions/creator-submissions/core';
 
 const fields = (over: Partial<SubmissionFields> = {}): SubmissionFields => ({
-  title: 'The Long Dark', summary: 'A crew wakes too early.', format: 'SHORT_STORY', pov: 'THIRD_PERSON', genre: 'Science fiction', tags: ['space'],
+  title: 'The Long Dark', summary: 'A crew wakes too early.', format: 'SHORT_STORY', pov: 'THIRD_PERSON', genre: 'Science fiction', secondaryGenre: 'Thriller', mood: 'Tense', tone: 'Dark', setting: 'Space station', tags: ['space'],
   universe: null, contentWarnings: [], isErotic: false, aiDisclosure: 'HUMAN', rightsConfirmed: true, termsVersion: '2026-12', authorNote: null, ...over,
 });
 const ready = { agreementSignedAt: '2026-12-01T00:00:00Z', hasText: true, words: 4000, openCount: 1 };
@@ -188,6 +188,22 @@ describe('storyPrefill', () => {
   });
   it('blank choices become empty strings the form understands', () => {
     expect(storyPrefill(fields({ format: null, pov: null }), 't', { payeeId: 'p', submissionId: 's' })).toMatchObject({ storyFormat: '', pov: '' });
+  });
+});
+
+describe('the author’s tagging ideas are plain text for Runts to use', () => {
+  it('keeps them trimmed, blank becomes null, and limits their length', () => {
+    const r = cleanFields({ genre: ' Sci-fi ', secondaryGenre: 'Horror', mood: '  Tense ', tone: '', setting: 'Mars  colony' });
+    expect(r.ok && r.value).toMatchObject({ genre: 'Sci-fi', secondaryGenre: 'Horror', mood: 'Tense', tone: null, setting: 'Mars colony' });
+    for (const k of ['secondaryGenre', 'mood', 'tone', 'setting']) {
+      const bad = cleanFields({ [k]: 'x'.repeat(61) });
+      expect(bad.ok).toBe(false);
+    }
+  });
+  it('is passed to the story form as suggestions only, never as the story’s tags', () => {
+    const p = storyPrefill(fields(), 't', { payeeId: 'p', submissionId: 's' });
+    expect(p).toMatchObject({ suggestedGenre: 'Science fiction', suggestedSecondary: 'Thriller', suggestedMood: 'Tense', suggestedTone: 'Dark', suggestedSetting: 'Space station', suggestedTags: ['space'] });
+    expect(p).not.toHaveProperty('tags');
   });
 });
 

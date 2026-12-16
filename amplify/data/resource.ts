@@ -932,8 +932,12 @@ Comment: a
       summary: a.string(),
       format: a.string(),
       pov: a.string(),
-      genre: a.string(),
-      tags: a.string().array(),
+      genre: a.string(),                 // the author's primary genre idea (plain text; Runts chooses the real tags)
+      secondaryGenre: a.string(),
+      mood: a.string(),
+      tone: a.string(),
+      setting: a.string(),
+      tags: a.string().array(),          // sub-tag ideas
       universe: a.string(),
       contentWarnings: a.string().array(),
       isErotic: a.boolean(),
