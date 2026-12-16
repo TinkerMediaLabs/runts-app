@@ -2,6 +2,7 @@ import { planInvite, planStoryPayeeInput, cleanEmail, isId } from './core';
 import {
   addToCreatorGroup, createLogin, emailBelongsToOtherPayee, loginOfPayee, payeeRow, readStoryPayee, saveLink, usersByEmail, writeStoryPayee,
 } from './store';
+import { submissionAct, submissionLink, submissionRead } from './submissions';
 
 // Admin-only. action 'invite': give a payee a portal login. action 'setStoryPayee': say who is paid for a story.
 // Neither moves money. Returns a JSON string the CMS shows. See core.ts and specs section 88.
@@ -52,6 +53,10 @@ export const handler = async (event: any): Promise<string> => {
     await createLogin(email!, true);            // resend the invitation to a login that has not been used yet
     return JSON.stringify({ payeeId: a.payeeId, email, result: 'resent' });
   }
+
+  if (a.action === 'submissionRead') return submissionRead(a);
+  if (a.action === 'submissionAct') return submissionAct(a, nowIso);
+  if (a.action === 'submissionLink') return submissionLink(a, nowIso);
 
   throw new Error('Unknown action.');
 };
