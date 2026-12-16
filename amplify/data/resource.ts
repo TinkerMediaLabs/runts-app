@@ -1233,7 +1233,7 @@ Comment: a
   // Admin actions for the creator portal: action 'invite' (payeeId, email) or 'setStoryPayee' (storyId, payeeId, audioBy).
   creatorAdmin: a
     .mutation()
-    .arguments({ action: a.string().required(), payeeId: a.string(), email: a.string(), storyId: a.string(), audioBy: a.string() })
+    .arguments({ action: a.string().required(), payeeId: a.string(), email: a.string(), storyId: a.string(), audioBy: a.string(), submissionId: a.string(), op: a.string(), note: a.string() })
     .returns(a.string())
     .authorization(allow => [allow.group('admin')])
     .handler(a.handler.function(creatorAdmin)),

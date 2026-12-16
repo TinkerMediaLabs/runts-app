@@ -572,6 +572,14 @@ creatorAdminFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
 creatorAdminFn.addEnvironment('PAYEE_STORY_TABLE_NAME', payeeStoryTable.tableName);
 creatorAdminFn.addEnvironment('CREATOR_LOGIN_TABLE_NAME', creatorLoginTable.tableName);
 creatorAdminFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
+// Submissions review (specs section 93): read a submission and its files, move it through review, link it to its Story.
+creatorAdminFn.addEnvironment('SUBMISSION_TABLE_NAME', backend.data.resources.tables['Submission'].tableName);
+creatorAdminFn.addEnvironment('SUBMISSION_EVENT_TABLE_NAME', backend.data.resources.tables['SubmissionEvent'].tableName);
+creatorAdminFn.addEnvironment('STORAGE_BUCKET_NAME', backend.storage.resources.bucket.bucketName);
+backend.data.resources.tables['Submission'].grantReadWriteData(creatorAdminFn);
+backend.data.resources.tables['SubmissionEvent'].grantReadWriteData(creatorAdminFn);
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: ['Submission', 'SubmissionEvent'].map(n => `${backend.data.resources.tables[n].tableArn}/index/*`) }));
+backend.storage.resources.bucket.grantRead(creatorAdminFn, 'submissions/*');
 payeeTable.grantReadWriteData(creatorAdminFn);
 payeeStoryTable.grantReadWriteData(creatorAdminFn);
 creatorLoginTable.grantReadWriteData(creatorAdminFn);

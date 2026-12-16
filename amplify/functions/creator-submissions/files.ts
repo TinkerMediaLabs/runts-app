@@ -11,6 +11,9 @@ const bucket = () => {
 };
 const LINK_SECONDS = 300;
 
+export const signedDownload = (key: string) =>
+  getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn: LINK_SECONDS });
+
 export const signedUpload = (key: string, contentType: string) =>
   getSignedUrl(s3, new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType }), { expiresIn: LINK_SECONDS });
 
