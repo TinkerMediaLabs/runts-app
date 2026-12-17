@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { isCommentAllowed, containsLink, COMMENT_REJECTED_MESSAGE, COMMENT_LINK_MESSAGE } from '../../lib/commentFilter';
 import { successHaptic } from '../../lib/haptics';
 import { useRef } from 'react';
-import { View, Alert, AccessibilityInfo, TouchableOpacity, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, Dimensions } from 'react-native';
+import { View, Alert, AccessibilityInfo, TouchableOpacity, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, Dimensions, type ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import Button from '@/components/common/Button';
 import { TextInput } from '@/components/common/AppTextInput';
@@ -96,7 +96,7 @@ export default function RatingModal({
   const [existingReactionId, setExistingReactionId] = useState<string | null>(null);
   const [postAnonymously, setPostAnonymously] = useState(false);
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const commentInputRef = useRef<TextInput>(null);
 
   // ── Animations ─────────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@ const handleSubmit = async () => {
   if (!visible) return null;
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFillObject, styles.overlay, overlayStyle]}>
+    <Animated.View style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle]}>
       <KeyboardAvoidingView
         style={{ flex: 1, justifyContent: 'flex-end' }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

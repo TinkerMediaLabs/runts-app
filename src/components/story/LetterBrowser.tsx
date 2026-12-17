@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useCallback } from 'react';
-import { View, TouchableWithoutFeedback, TouchableOpacity, ScrollView, Modal, Dimensions, Animated, StyleSheet } from 'react-native';
+import { View, TouchableWithoutFeedback, TouchableOpacity, ScrollView, Modal, Dimensions, Animated, StyleSheet, type ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import { colors } from '@/theme/colors';
 import { fontSizes } from '@/theme/tokens';
@@ -122,7 +122,7 @@ const LetterBrowser = ({
     compact = false,
 }: LetterBrowserProps) => {
 
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
 
     const handleLetterPress = useCallback((letter: string, index: number) => {
         onLetterSelect(letter, index);

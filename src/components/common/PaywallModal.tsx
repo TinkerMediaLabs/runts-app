@@ -234,7 +234,7 @@ export default function PaywallModal({ visible, onClose, storyTitle }: Props) {
 const styles = StyleSheet.create({
     root: { flex: 1 },
     backdrop: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: 'rgba(0,0,0,0.6)',
     },
     sheet: {

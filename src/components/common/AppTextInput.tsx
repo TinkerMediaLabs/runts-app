@@ -1,9 +1,9 @@
 import React from 'react';
-import { TextInput as RNTextInput, TextInputProps, StyleSheet } from 'react-native';
+import { TextInput as RNTextInput, TextInputProps, StyleSheet, type TextInputInstance } from 'react-native';
 import { resolveFontFamily } from '../../lib/fontUtils';
 import { MAX_FONT_SCALE } from './AppText';
 
-export const TextInput = React.forwardRef<RNTextInput, TextInputProps>((props, ref) => {
+export const TextInput = React.forwardRef<TextInputInstance, TextInputProps>((props, ref) => {
   const flatStyle = StyleSheet.flatten(props.style) || {};
 
   if (flatStyle.fontFamily) {
@@ -20,4 +20,4 @@ export const TextInput = React.forwardRef<RNTextInput, TextInputProps>((props, r
 
 TextInput.displayName = 'TextInput';
 
-export type TextInput = RNTextInput;
+export type TextInput = TextInputInstance;

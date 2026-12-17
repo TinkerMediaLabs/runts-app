@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useSyncExternalStore } from 'react';
-import { View } from 'react-native';
+import { type ViewInstance } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { registerTarget, unregisterTarget } from './tipsStore';
 
@@ -25,7 +25,7 @@ function useScreenFocused(): boolean {
 // The control is registered only while its screen is focused: a screen pushed on top (Search over Home)
 // removes it at once, so a tip can never be drawn over the next screen.
 export function useTipTarget(name?: string | null) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
   const focused = useScreenFocused();
   useEffect(() => {
     if (!name || !focused) return;

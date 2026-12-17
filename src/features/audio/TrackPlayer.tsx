@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TouchableWithoutFeedback } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Dimensions, ScrollView, TouchableWithoutFeedback, type ScrollViewInstance } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import { useStoryNarratorNames } from '@/hooks/queries/useStoryNarratorNames';
 import { fmtDuration } from '@/lib/storyDisplay';
@@ -145,7 +145,7 @@ export default function TrackPlayerWidget({ expanded }: any) {
   // primary controls section if there's no next track.
   const floatingThresholdY = useSharedValue(999999);
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const { data: currentStory } = useStory(track?.id ?? null);
   // Picture-book scenes (only queried when the story has any)
@@ -805,11 +805,11 @@ export default function TrackPlayerWidget({ expanded }: any) {
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     pointerEvents: 'box-none',
   },
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   title: {
     color: colors.textPrimary,
@@ -840,11 +840,11 @@ mini: {
       borderRadius: radius.pill,
   },
   miniTint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.7)',
 },
   expanded: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.surface0,
   },
   artwork: {
@@ -888,7 +888,7 @@ mini: {
     justifyContent: 'flex-end',
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.3)',
   },
   heroHeader: {
@@ -941,7 +941,7 @@ mini: {
   },
   artTipSpot: { width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   heroTouch: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     alignItems: 'center',
   },

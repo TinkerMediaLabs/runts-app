@@ -39,7 +39,7 @@ export default function MyTagsList({ tabBarHeight }: { tabBarHeight: number }) {
       maxToRenderPerBatch={8}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={isRefetching && !isFetchingNextPage} onRefresh={() => { refetch(); }} tintColor={colors.accent} />}
-      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} /> : null}
+      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} /> : undefined}
       contentContainerStyle={{ paddingBottom: tabBarHeight + 20 }}
       ListEmptyComponent={
         <EmptyState

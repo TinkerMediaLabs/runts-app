@@ -819,7 +819,7 @@ const filteredTagResults = useMemo(() => {
                 ListFooterComponent={
                   storiesFetchingMore
                     ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
-                    : null
+                    : undefined
                 }
                 ListEmptyComponent={
                   <EmptyState
@@ -856,7 +856,7 @@ const filteredTagResults = useMemo(() => {
               ListFooterComponent={
                   authorsFetchingMore
                       ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
-                      : null
+                      : undefined
               }
               ListEmptyComponent={
                   <EmptyState
@@ -893,7 +893,7 @@ const filteredTagResults = useMemo(() => {
                 ListFooterComponent={
                   narratorsFetchingMore
                     ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
-                    : null
+                    : undefined
                 }
                 ListEmptyComponent={
                   <EmptyState
@@ -932,7 +932,7 @@ const filteredTagResults = useMemo(() => {
                 ListFooterComponent={
                     tagsFetchingMore
                         ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
-                        : null
+                        : undefined
                 }
                 ListEmptyComponent={
                   <EmptyState
@@ -1123,7 +1123,7 @@ const styles = StyleSheet.create({
   },
 
   sheetBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.6)',
   },
   sheet: {

@@ -139,12 +139,12 @@ export default function BookmarkList({ tabBarHeight }: BookmarkListProps) {
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingBottom: tabBarHeight + 20 }}
       refreshControl={
-        <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.accent} />
+        <RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} tintColor={colors.accent} />
       }
       ListFooterComponent={
         isFetchingNextPage
           ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
-          : null
+          : undefined
       }
       ListEmptyComponent={
         <EmptyState

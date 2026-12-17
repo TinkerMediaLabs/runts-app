@@ -236,7 +236,7 @@ const BrowseByTitle = ({ navigation }: any) => {
                     refreshControl={
                         <RefreshControl
                             refreshing={isRefetching}
-                            onRefresh={refetch}
+                            onRefresh={() => { void refetch(); }}
                             tintColor={colors.accent}
                         />
                     }
