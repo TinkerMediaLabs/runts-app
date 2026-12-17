@@ -34,7 +34,7 @@
     ],
     "owner": "tinkermedia",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "sdkVersion"
     },
     "updates": {
       "url": "https://u.expo.dev/e36ad826-5ed4-43b4-a440-e0b4590e6c63"
