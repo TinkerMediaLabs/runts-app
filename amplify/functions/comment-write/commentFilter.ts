@@ -65,3 +65,5 @@ export function containsLink(text: string): boolean {
 }
 
 export const COMMENT_BAN_MESSAGE = 'Your commenting has been turned off. Contact support if you think this is a mistake.';
+
+export const COMMENT_UNDER_REVIEW_MESSAGE = "This comment is being reviewed, so it can't be edited right now.";

@@ -180,6 +180,7 @@ Comment: a
     content: a.string().required(),
     userName: a.string(),              // ← add this
     createdAt: a.datetime(),
+    hiddenAt: a.datetime(),            // set while a heavily reported comment is hidden for review (see CommentFlag)
     story: a.belongsTo('Story', 'storyId'),
     user: a.belongsTo('User', 'userId'),
   })
@@ -192,7 +193,7 @@ Comment: a
     // which check the author, length, word filter and posting rate. The author can still read and delete their own.
     allow.owner().to(['read', 'delete']),
     allow.authenticated().to(['read']),
-    allow.group('admin').to(['read', 'delete']),   // moderation: remove reported comments from the CMS
+    allow.group('admin').to(['read', 'update', 'delete']),   // moderation: remove reported comments, or restore a hidden one, from the CMS
   ]),
 
   // ── CommentReport ─────────────────────────────────────────────────────────
@@ -219,6 +220,33 @@ Comment: a
       allow.owner().to(['create', 'read']),
       allow.group('admin').to(['read', 'update', 'delete']),
     ]),
+
+  // ── CommentFlag ───────────────────────────────────────────────────────────
+  // One row per reported comment (id = the comment id), kept by functions/report-intake: how many different people
+  // reported it, why, and the comment's real text (admin-only, so hidden text is not readable by listeners). At 3
+  // reporters the comment is hidden from listeners until a moderator reviews it. The review record (who, when, what
+  // was decided) is written by the CMS. A new report after a review reopens the row with a fresh count.
+  CommentFlag: a
+    .model({
+      storyId: a.string(),
+      commentUserId: a.string(),
+      commentUserName: a.string(),
+      originalContent: a.string(),
+      reportCount: a.integer(),
+      reasons: a.string(),                 // e.g. "harassment, spam"
+      status: a.string().required(),       // open | reviewed
+      firstReportedAt: a.datetime(),
+      lastReportedAt: a.datetime(),
+      hidden: a.boolean(),
+      hiddenAt: a.datetime(),
+      reviewedBy: a.string(),
+      reviewedAt: a.datetime(),
+      outcome: a.string(),                 // dismissed | restored | comment_deleted | comment_deleted_muted | all_comments_deleted
+    })
+    .secondaryIndexes(index => [
+      index('status').sortKeys(['firstReportedAt']).name('byStatusAndFirstReported'),
+    ])
+    .authorization(allow => [allow.group('admin')]),
 
   // ── CommentBan ────────────────────────────────────────────────────────────
   // A listener whose commenting a moderator has turned off. id = that person's user id (so comment-write can look

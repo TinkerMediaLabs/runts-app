@@ -735,13 +735,16 @@ alertsTopic.grantPublish(dataHealthFn);
 // subscribed in code: subscribe once per environment (production only) with `aws sns subscribe`.
 const moderationTopic = new sns.Topic(alertsStack, 'ModerationTopic', { displayName: 'Runts moderation' });
 const commentReportTable = backend.data.resources.tables['CommentReport'];
+const commentFlagTable = backend.data.resources.tables['CommentFlag'];
 
 const reportIntakeFn = backend.reportIntake.resources.lambda as lambda.Function;
 reportIntakeFn.addEnvironment('COMMENT_REPORT_TABLE_NAME', commentReportTable.tableName);
 reportIntakeFn.addEnvironment('COMMENT_TABLE_NAME', commentTable.tableName);
+reportIntakeFn.addEnvironment('COMMENT_FLAG_TABLE_NAME', commentFlagTable.tableName);
+commentFlagTable.grantReadWriteData(reportIntakeFn);
 reportIntakeFn.addEnvironment('MODERATION_TOPIC_ARN', moderationTopic.topicArn);
 commentReportTable.grantReadWriteData(reportIntakeFn);
-commentTable.grantReadData(reportIntakeFn);
+commentTable.grantReadWriteData(reportIntakeFn);   // hides a heavily reported comment
 moderationTopic.grantPublish(reportIntakeFn);
 reportIntakeFn.addToRolePolicy(new iam.PolicyStatement({
   actions: ['dynamodb:Query'],
@@ -757,12 +760,12 @@ reportIntakeFn.addEventSource(new DynamoEventSource(commentReportTable, {
 }));
 
 const reportReminderFn = backend.reportReminder.resources.lambda as lambda.Function;
-reportReminderFn.addEnvironment('COMMENT_REPORT_TABLE_NAME', commentReportTable.tableName);
+reportReminderFn.addEnvironment('COMMENT_FLAG_TABLE_NAME', commentFlagTable.tableName);
 reportReminderFn.addEnvironment('MODERATION_TOPIC_ARN', moderationTopic.topicArn);
 moderationTopic.grantPublish(reportReminderFn);
 reportReminderFn.addToRolePolicy(new iam.PolicyStatement({
   actions: ['dynamodb:Query'],
-  resources: [`${commentReportTable.tableArn}/index/*`],
+  resources: [`${commentFlagTable.tableArn}/index/*`],
 }));
 
 const alarmsStack = backend.createStack('Alarms');
