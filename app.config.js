@@ -33,13 +33,6 @@ export default ({ config }) => ({
   ...config,
   name: env.name,
   scheme: env.scheme,
-  newArchEnabled: true,
-
-   splash: {
-    image: './assets/images/splash.png',
-    resizeMode: 'contain',
-    backgroundColor: '#000000',
-  },
 
   ios: {
     ...config.ios,
@@ -71,7 +64,6 @@ export default ({ config }) => ({
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
     googleServicesFile: './google-services.json', 
-    edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     intentFilters: [
       {
@@ -106,6 +98,15 @@ export default ({ config }) => ({
 plugins: [
     ...(config.plugins ?? []),
     '@sentry/react-native/expo',
+    'expo-asset', // peer of expo-audio; SDK 58 wants it as a native plugin
+    [
+        'expo-splash-screen', // SDK 58 removed the top-level `splash` key; the same settings now live here
+        {
+            image: './assets/images/splash.png',
+            resizeMode: 'contain',
+            backgroundColor: '#000000',
+        },
+    ],
     './plugins/withAndroidAuto', // lists the app in Android Auto
     ['./plugins/withCarPlay', { enabled: env.carPlay || process.env.CARPLAY === '1' }], // lists the app in Apple CarPlay (iOS only; per bundle ID). CARPLAY=1 forces it on for a local simulator test
     './plugins/withLargeScreenOptOut', // keeps the portrait phone layout on Android 16 tablets and foldables
@@ -114,7 +115,7 @@ plugins: [
     [
         'expo-build-properties',
         {
-            ios: { deploymentTarget: '16.0' },
+            ios: { deploymentTarget: '16.4' },
         },
     ],
     [
