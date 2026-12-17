@@ -39,12 +39,31 @@ export function cleanReason(reason: unknown): string {
   return REPORT_REASONS.includes(String(reason)) ? String(reason) : 'other';
 }
 
-export function alertMessage(r: { reason: string; commentUserName?: string; commentContent?: string }): { subject: string; body: string } {
+// A comment is hidden from listeners once this many DIFFERENT people have reported it (one report per person per comment).
+export const HIDE_AFTER_REPORTS = 3;
+export const HIDDEN_COMMENT_TEXT = 'This comment is hidden while it is reviewed.';
+
+export function shouldHide(reporterCount: number, alreadyHidden: boolean): boolean {
+  return !alreadyHidden && reporterCount >= HIDE_AFTER_REPORTS;
+}
+
+// Distinct reasons as one readable line, e.g. "harassment, spam".
+export function reasonsText(reasons: string[]): string {
+  return Array.from(new Set(reasons.filter(Boolean))).sort().join(', ');
+}
+
+export function alertMessage(r: { reason: string; commentUserName?: string; commentContent?: string; reportCount?: number; hidden?: boolean }): { subject: string; body: string } {
   const snippet = (r.commentContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const n = r.reportCount ?? 1;
+  const subject = r.hidden
+    ? `Runts: comment hidden after ${n} reports (${r.reason})`
+    : `Runts: comment reported (${r.reason})`;
   return {
-    subject: `Runts: comment reported (${r.reason})`,
+    subject,
     body: [
       `A comment was reported as "${r.reason}".`,
+      `Reports on this comment: ${n}`,
+      ...(r.hidden ? ['It is hidden from listeners until you review it.'] : []),
       `Commenter: ${r.commentUserName || 'unknown'}`,
       `Comment: ${snippet || '(no text saved)'}`,
       '',

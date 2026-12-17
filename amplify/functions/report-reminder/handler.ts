@@ -2,24 +2,24 @@ import { DynamoDBClient, QueryCommand } from '@aws-sdk/client-dynamodb';
 import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';
 import { reminderMessage } from '../report-intake/core';
 
-// Every 6 hours: if a reported comment has waited 12 hours, email the moderators again, so none sits past a day.
+// Every 6 hours: if a reported comment (an open CommentFlag) has waited 12 hours, email the moderators again, so none sits past a day.
 const db = new DynamoDBClient({});
 const sns = new SNSClient({});
-const REPORT_TABLE = process.env.COMMENT_REPORT_TABLE_NAME!;
+const FLAG_TABLE = process.env.COMMENT_FLAG_TABLE_NAME!;
 const TOPIC_ARN = process.env.MODERATION_TOPIC_ARN;
 
 export const handler = async () => {
   const oldest: any = await db.send(new QueryCommand({
-    TableName: REPORT_TABLE,
-    IndexName: 'byStatusAndCreatedAt',
+    TableName: FLAG_TABLE,
+    IndexName: 'byStatusAndFirstReported',
     KeyConditionExpression: '#st = :o',
     ExpressionAttributeNames: { '#st': 'status' },
     ExpressionAttributeValues: { ':o': { S: 'open' } },
     ScanIndexForward: true,
     Limit: 1,
-    ProjectionExpression: 'createdAt',
+    ProjectionExpression: 'firstReportedAt',
   }));
-  const oldestIso: string | undefined = oldest.Items?.[0]?.createdAt?.S;
+  const oldestIso: string | undefined = oldest.Items?.[0]?.firstReportedAt?.S;
   if (!oldestIso) return { open: 0 };
 
   let count = 0;
@@ -27,8 +27,8 @@ export const handler = async () => {
   let pages = 0;
   do {
     const res: any = await db.send(new QueryCommand({
-      TableName: REPORT_TABLE,
-      IndexName: 'byStatusAndCreatedAt',
+      TableName: FLAG_TABLE,
+      IndexName: 'byStatusAndFirstReported',
       KeyConditionExpression: '#st = :o',
       ExpressionAttributeNames: { '#st': 'status' },
       ExpressionAttributeValues: { ':o': { S: 'open' } },
