@@ -1,18 +1,52 @@
 // Lists Runts in Apple CarPlay as an audio app.
 // The player library (@rntp/player) already provides the CarPlay screen (RNTPCarPlaySceneDelegate) and CarPlay
-// reads the same browse tree as Android Auto. CarPlay needs three things in the iOS project:
+// reads the same browse tree as Android Auto. CarPlay needs two things in the iOS project:
 //  1. the CarPlay audio entitlement (Apple granted it to this account; the App ID must have "CarPlay Audio App" ticked);
-//  2. a UIApplicationSceneManifest in Info.plist with a phone scene and a CarPlay scene;
-//  3. the app moved to the window-scene lifecycle: AppDelegate starts React Native with no window, and a new
-//     PhoneSceneDelegate.swift creates the phone window (see carplay/ for the two files).
+//  2. a CarPlay scene in the Info.plist scene manifest, next to the phone scene.
+// Since Expo SDK 58 Expo itself generates the phone's SceneDelegate (it creates the window and starts React Native),
+// so this plugin no longer writes a delegate or edits the generated app delegate. It only ADDS to the manifest Expo wrote.
 // iOS only; Android is untouched.
-const fs = require('fs');
-const path = require('path');
-const {
-  withDangerousMod, withInfoPlist, withEntitlementsPlist, withXcodeProject, IOSConfig,
-} = require('@expo/config-plugins');
-const { patchAppDelegate } = require('./carplay/patchAppDelegate');
-const { PHONE_SCENE_DELEGATE } = require('./carplay/phoneSceneDelegate');
+const { withInfoPlist, withEntitlementsPlist } = require('@expo/config-plugins');
+
+const PHONE_SCENE = {
+  UISceneConfigurationName: 'Default Configuration',
+  UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+};
+
+const CARPLAY_SCENE = {
+  UISceneConfigurationName: 'CarPlay',
+  UISceneClassName: 'CPTemplateApplicationScene',
+  UISceneDelegateClassName: 'RNTPCarPlaySceneDelegate',
+};
+
+const PHONE_ROLE = 'UIWindowSceneSessionRoleApplication';
+const CARPLAY_ROLE = 'CPTemplateApplicationSceneSessionRoleApplication';
+
+// Returns the Info.plist with the CarPlay scene added to the scene manifest. Keeps whatever phone scene Expo generated
+// (adds Expo's SceneDelegate one only if the manifest has none). Safe to run twice.
+function addCarPlayScene(plist) {
+  const manifest = plist.UIApplicationSceneManifest ?? {};
+  const configs = manifest.UISceneConfigurations ?? {};
+
+  const phoneScenes = Array.isArray(configs[PHONE_ROLE]) ? configs[PHONE_ROLE] : [];
+  const carScenes = Array.isArray(configs[CARPLAY_ROLE]) ? configs[CARPLAY_ROLE] : [];
+
+  return {
+    ...plist,
+    UIApplicationSceneManifest: {
+      ...manifest,
+      // Apple's CarPlay setup needs a second scene (the car screen) next to the phone's.
+      UIApplicationSupportsMultipleScenes: true,
+      UISceneConfigurations: {
+        ...configs,
+        [PHONE_ROLE]: phoneScenes.length > 0 ? phoneScenes : [PHONE_SCENE],
+        [CARPLAY_ROLE]: carScenes.some((s) => s.UISceneConfigurationName === CARPLAY_SCENE.UISceneConfigurationName)
+          ? carScenes
+          : [...carScenes, CARPLAY_SCENE],
+      },
+    },
+  };
+}
 
 const withEntitlement = (config) =>
   withEntitlementsPlist(config, (cfg) => {
@@ -22,56 +56,13 @@ const withEntitlement = (config) =>
 
 const withSceneManifest = (config) =>
   withInfoPlist(config, (cfg) => {
-    cfg.modResults.UIApplicationSceneManifest = {
-      UIApplicationSupportsMultipleScenes: false,
-      UISceneConfigurations: {
-        UIWindowSceneSessionRoleApplication: [
-          {
-            UISceneConfigurationName: 'Phone',
-            UISceneClassName: 'UIWindowScene',
-            UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).PhoneSceneDelegate',
-          },
-        ],
-        CPTemplateApplicationSceneSessionRoleApplication: [
-          {
-            UISceneConfigurationName: 'CarPlay',
-            UISceneClassName: 'CPTemplateApplicationScene',
-            UISceneDelegateClassName: 'RNTPCarPlaySceneDelegate',
-          },
-        ],
-      },
-    };
-    return cfg;
-  });
-
-const withSourceFiles = (config) =>
-  withDangerousMod(config, [
-    'ios',
-    async (cfg) => {
-      const dir = path.join(cfg.modRequest.platformProjectRoot, cfg.modRequest.projectName);
-      const appDelegatePath = path.join(dir, 'AppDelegate.swift');
-      if (!fs.existsSync(appDelegatePath)) {
-        throw new Error(`withCarPlay: ${appDelegatePath} not found. Is this project using the Swift AppDelegate (Expo SDK 53+)?`);
-      }
-      fs.writeFileSync(appDelegatePath, patchAppDelegate(fs.readFileSync(appDelegatePath, 'utf8')));
-      fs.writeFileSync(path.join(dir, 'PhoneSceneDelegate.swift'), PHONE_SCENE_DELEGATE);
-      return cfg;
-    },
-  ]);
-
-// The new Swift file has to be part of the app target to be compiled.
-const withSourceInProject = (config) =>
-  withXcodeProject(config, (cfg) => {
-    const name = cfg.modRequest.projectName;
-    IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
-      filepath: `${name}/PhoneSceneDelegate.swift`,
-      groupName: name,
-      project: cfg.modResults,
-    });
+    cfg.modResults = addCarPlayScene(cfg.modResults);
     return cfg;
   });
 
 // CarPlay Audio is an Apple capability granted per App ID. A build for an App ID without it fails signing,
 // so it is switched on per environment (`carPlay` in app.config.js). When off, the config is returned untouched.
 module.exports = (config, props = {}) =>
-  props.enabled ? withSourceInProject(withSourceFiles(withSceneManifest(withEntitlement(config)))) : config;
+  props.enabled ? withSceneManifest(withEntitlement(config)) : config;
+
+module.exports.addCarPlayScene = addCarPlayScene;
