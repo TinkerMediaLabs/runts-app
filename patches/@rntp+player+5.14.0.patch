@@ -1,0 +1,53 @@
+diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
+index 759b0b0..1245de0 100644
+--- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
++++ b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
+@@ -1061,15 +1061,25 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+         } else null
+       playableSiblings?.let { (siblings, index) ->
+         val queue = siblings.map { it.toMediaItem(this) }
++        // When the car starts a story that has saved progress, begin there instead of at 0:00. Only applies when
++        // the controller did not ask for a position itself.
++        val resume = siblings[index].startPositionSeconds
++        val position = if (startPositionMs == C.TIME_UNSET && resume != null && resume > 0) (resume * 1000).toLong() else startPositionMs
+         return Futures.immediateFuture(
+-          MediaSession.MediaItemsWithStartPosition(queue, index, startPositionMs)
++          MediaSession.MediaItemsWithStartPosition(queue, index, position)
+         )
+       }
+     }
+ 
+     val resolved = mediaItems.map { resolveBrowseMediaItem(browseTree, it) }
++    var position = startPositionMs
++    val target = if (startIndex == C.INDEX_UNSET) 0 else startIndex
++    if (position == C.TIME_UNSET && target in mediaItems.indices) {
++      val resume = browseTree.findItem(mediaItems[target].mediaId)?.startPositionSeconds
++      if (resume != null && resume > 0) position = (resume * 1000).toLong()
++    }
+     return Futures.immediateFuture(
+-      MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs)
++      MediaSession.MediaItemsWithStartPosition(resolved, startIndex, position)
+     )
+   }
+ 
+diff --git a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
+index 5bd6933..fbc74f0 100644
+--- a/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
++++ b/node_modules/@rntp/player/android/src/main/java/com/doublesymmetry/trackplayer/models/BrowseTree.kt
+@@ -78,6 +78,8 @@ data class BrowseMediaItem(
+   val artworkUrl: String? = null,
+   val duration: Double? = null,
+   val isLive: Boolean? = null,
++  // Where to start when the car plays this item (seconds). Lets "Continue listening" resume mid-story.
++  val startPositionSeconds: Double? = null,
+   val extras: JsonObject? = null,
+   val children: List<BrowseMediaItem>? = null,
+   val childrenStyle: BrowseChildrenStyle? = null,
+@@ -235,6 +237,7 @@ data class BrowseTree(
+           artworkUrl = if (itemMap.hasKey("artworkUrl")) itemMap.getString("artworkUrl") else null,
+           duration = if (itemMap.hasKey("duration")) itemMap.getDouble("duration") else null,
+           isLive = if (itemMap.hasKey("isLive")) itemMap.getBoolean("isLive") else null,
++          startPositionSeconds = if (itemMap.hasKey("startPositionSeconds")) itemMap.getDouble("startPositionSeconds") else null,
+           extras = MediaItemExtras.parseJson(itemMap),
+           children = children,
+           childrenStyle = BrowseChildrenStyle.fromReadableMap(itemMap),
