@@ -1,4 +1,4 @@
-import { judgeReport, reporterFrom, cleanReason, alertMessage, reminderMessage, REPORT_HOURLY_LIMIT } from '../../amplify/functions/report-intake/core';
+import { judgeReport, reporterFrom, cleanReason, alertMessage, reminderMessage, shouldHide, reasonsText, HIDE_AFTER_REPORTS, HIDDEN_COMMENT_TEXT, REPORT_HOURLY_LIMIT } from '../../amplify/functions/report-intake/core';
 
 const NOW = Date.parse('2026-12-16T20:00:00.000Z');
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
@@ -72,5 +72,24 @@ describe('reminderMessage', () => {
     expect(m.subject).toContain('3 comment reports');
     expect(m.subject).toContain('13h');
     expect(reminderMessage(1, iso(60 * 12), NOW)!.subject).toContain('1 comment report still');
+  });
+});
+
+describe('auto-hide rules', () => {
+  it('hides at the threshold, once', () => {
+    expect(HIDE_AFTER_REPORTS).toBe(3);
+    expect(shouldHide(2, false)).toBe(false);
+    expect(shouldHide(3, false)).toBe(true);
+    expect(shouldHide(5, false)).toBe(true);
+    expect(shouldHide(5, true)).toBe(false);
+  });
+  it('lists distinct reasons in order', () => {
+    expect(reasonsText(['spam', 'harassment', 'spam', ''])).toBe('harassment, spam');
+  });
+  it('says when the comment was hidden and how many reported it', () => {
+    const m = alertMessage({ reason: 'spam', reportCount: 3, hidden: true, commentContent: 'x' });
+    expect(m.subject).toContain('hidden after 3 reports');
+    expect(m.body).toContain('hidden from listeners');
+    expect(alertMessage({ reason: 'spam' }).subject).not.toContain('hidden');
   });
 });

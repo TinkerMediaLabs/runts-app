@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
-import { COMMENT_RATE_LIMIT_MESSAGE, COMMENT_BAN_MESSAGE } from './commentFilter';
+import { COMMENT_RATE_LIMIT_MESSAGE, COMMENT_BAN_MESSAGE, COMMENT_UNDER_REVIEW_MESSAGE } from './commentFilter';
 import { cleanContent, cleanId, displayName, isRateLimited, isBanActive, RATE_LIMIT_COUNT, CommentError } from './core';
 
 // postComment / editComment. The author always comes from the sign-in (never from the request), so a
@@ -98,14 +98,19 @@ async function editComment(sub: string, args: any) {
       TableName: COMMENT_TABLE,
       Key: { id: { S: id } },
       UpdateExpression: 'SET content = :c, updatedAt = :t',
-      ConditionExpression: 'attribute_exists(id) AND userId = :u',
-      ExpressionAttributeValues: { ':c': { S: content }, ':t': { S: now }, ':u': { S: sub } },
+      ConditionExpression: 'attribute_exists(id) AND userId = :u AND (attribute_not_exists(hiddenAt) OR attribute_type(hiddenAt, :nul))',
+      ExpressionAttributeValues: { ':c': { S: content }, ':t': { S: now }, ':u': { S: sub }, ':nul': { S: 'NULL' } },
       ReturnValues: 'ALL_NEW',
     }));
     const a = res.Attributes ?? {};
     return shape({ id, content, userName: a.userName?.S ?? 'Anonymous', createdAt: a.createdAt?.S ?? now });
   } catch (err: any) {
-    if (err?.name === 'ConditionalCheckFailedException') throw new CommentError('That comment could not be found.');
+    if (err?.name === 'ConditionalCheckFailedException') {
+      // A comment hidden for review cannot be edited back to something else; anything else is not theirs or gone.
+      const cur = await db.send(new GetItemCommand({ TableName: COMMENT_TABLE, Key: { id: { S: id } }, ProjectionExpression: 'userId, hiddenAt' }));
+      if (cur.Item?.userId?.S === sub && cur.Item?.hiddenAt?.S) throw new CommentError(COMMENT_UNDER_REVIEW_MESSAGE);
+      throw new CommentError('That comment could not be found.');
+    }
     throw err;
   }
 }
