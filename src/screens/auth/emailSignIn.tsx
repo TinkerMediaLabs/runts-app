@@ -81,7 +81,7 @@ const EmailSignIn = ({ navigation }: any) => {
         return (
             <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessibilityRole="none">
                 <LinearGradient colors={['#000000', '#050505', '#0a0a0a']} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-                    <StatusBar style="light" backgroundColor="transparent" />
+                    <StatusBar style="light" />
                     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
                         <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                             <Text style={[styles.title, s.heading]}>Enter your code</Text>
@@ -116,7 +116,7 @@ const EmailSignIn = ({ navigation }: any) => {
     return (
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessibilityRole="none">
             <LinearGradient colors={['#000000', '#050505', '#0a0a0a']} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-                <StatusBar style="light" backgroundColor="transparent" />
+                <StatusBar style="light" />
                 <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
                     <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 

@@ -820,7 +820,7 @@ const styles = StyleSheet.create({
 
     // Sheet
     sheetBackdrop: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: 'rgba(0,0,0,0.6)',
     },
     sheet: {

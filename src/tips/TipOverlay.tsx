@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fontSizes } from '@/theme/tokens';
 import { radius } from '@/theme/tokens';
-import { AccessibilityInfo, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, TouchableOpacity, View, type ViewInstance } from 'react-native';
 import Animated, {
   Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, withDelay, withSpring, cancelAnimation,
 } from 'react-native-reanimated';
@@ -37,7 +37,7 @@ export default function TipOverlay({ blocked }: { blocked: boolean }) {
   const [active, setActive] = useState<Active | null>(null);
   // The overlay's own box. Controls are measured RELATIVE TO THIS, so the spotlight always lines up even
   // with status bar / edge-to-edge differences between phones.
-  const rootRef = useRef<View>(null);
+  const rootRef = useRef<ViewInstance>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   const fade = useSharedValue(0);       // the dim
@@ -223,8 +223,8 @@ export default function TipOverlay({ blocked }: { blocked: boolean }) {
 const TAIL = 16;
 
 const styles = StyleSheet.create({
-  frame: { ...StyleSheet.absoluteFillObject, zIndex: 9000, elevation: 9000 },
-  root: { ...StyleSheet.absoluteFillObject },
+  frame: { ...StyleSheet.absoluteFill, zIndex: 9000, elevation: 9000 },
+  root: { ...StyleSheet.absoluteFill },
   lens: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.10)' },
   ring: { position: 'absolute', borderWidth: 2.5, borderColor: ACCENT },
   bubble: {

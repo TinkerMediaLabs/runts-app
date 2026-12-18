@@ -51,9 +51,9 @@ const NarratorNotificationsScreen = ({ navigation }: any) => {
                             <Text style={styles.intro}>
                                 Get a note when a narrator you follow has a new story.
                             </Text>
-                        ) : null}
+                        ) : undefined}
                         renderItem={({ item }: any) => <NarratorRow narrator={item.narrator} followRecord={item.followRecord} />}
-                        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ margin: 16 }} /> : null}
+                        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ margin: 16 }} /> : undefined}
                         ListEmptyComponent={
                             <EmptyState
                                 icon={<Icon name="microphone" size={40} color={colors.textTertiary} />}

@@ -51,9 +51,9 @@ const AuthorNotificationsScreen = ({ navigation }: any) => {
                             <Text style={styles.intro}>
                                 Get a note when a new story appears from an author you follow. The switch at the top of Notifications turns all author notes on or off.
                             </Text>
-                        ) : null}
+                        ) : undefined}
                         renderItem={({ item }: any) => <AuthorRow author={item.author} followRecord={item.followRecord} />}
-                        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ margin: 16 }} /> : null}
+                        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ margin: 16 }} /> : undefined}
                         ListEmptyComponent={
                             <EmptyState
                                 icon={<Icon name="user" size={40} color={colors.textTertiary} />}

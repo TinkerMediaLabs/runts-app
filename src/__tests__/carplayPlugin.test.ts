@@ -1,86 +1,71 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { patchAppDelegate } = require('../../plugins/carplay/patchAppDelegate');
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { PHONE_SCENE_DELEGATE } = require('../../plugins/carplay/phoneSceneDelegate');
+const withCarPlay = require('../../plugins/withCarPlay');
+const { addCarPlayScene } = withCarPlay;
 
-// What Expo's template generates (SDK 54), trimmed to the parts the plugin touches.
-const TEMPLATE = `import Expo
-import React
-import ReactAppDependencyProvider
+// What Expo SDK 58 generates in Info.plist (trimmed to the scene manifest).
+const EXPO_PLIST = {
+  CFBundleName: 'Runts',
+  UIApplicationSceneManifest: {
+    UIApplicationSupportsMultipleScenes: false,
+    UISceneConfigurations: {
+      UIWindowSceneSessionRoleApplication: [
+        {
+          UISceneConfigurationName: 'Default Configuration',
+          UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+        },
+      ],
+    },
+  },
+};
 
-@UIApplicationMain
-public class AppDelegate: ExpoAppDelegate {
-  var window: UIWindow?
+describe('addCarPlayScene', () => {
+  it("keeps Expo's phone scene exactly as generated (Expo's SceneDelegate creates the window)", () => {
+    const out = addCarPlayScene(EXPO_PLIST);
+    expect(out.UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication).toEqual(
+      EXPO_PLIST.UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication
+    );
+  });
 
-  var reactNativeDelegate: ExpoReactNativeFactoryDelegate?
-  var reactNativeFactory: RCTReactNativeFactory?
+  it('adds the CarPlay scene using the player library delegate', () => {
+    const out = addCarPlayScene(EXPO_PLIST);
+    expect(out.UIApplicationSceneManifest.UISceneConfigurations.CPTemplateApplicationSceneSessionRoleApplication).toEqual([
+      {
+        UISceneConfigurationName: 'CarPlay',
+        UISceneClassName: 'CPTemplateApplicationScene',
+        UISceneDelegateClassName: 'RNTPCarPlaySceneDelegate',
+      },
+    ]);
+  });
 
-  public override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
-  ) -> Bool {
-    let delegate = ReactNativeDelegate()
-    let factory = ExpoReactNativeFactory(delegate: delegate)
-    delegate.dependencyProvider = RCTAppDependencyProvider()
-
-    reactNativeDelegate = delegate
-    reactNativeFactory = factory
-    bindReactNativeFactory(factory)
-
-#if os(iOS) || os(tvOS)
-    window = UIWindow(frame: UIScreen.main.bounds)
-    factory.startReactNative(
-      withModuleName: "main",
-      in: window,
-      launchOptions: launchOptions)
-#endif
-
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-}
-`;
-
-describe('patchAppDelegate', () => {
-  it('leaves the way React Native starts untouched (expo-updates initialises inside startReactNative)', () => {
-    const out = patchAppDelegate(TEMPLATE);
-    expect(out).toBe(TEMPLATE);
-    expect(out).toContain('factory.startReactNative(');
-    expect(out).not.toContain('initializeReactHost');
+  it('turns multiple scenes on and leaves other plist keys alone', () => {
+    const out = addCarPlayScene(EXPO_PLIST);
+    expect(out.UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes).toBe(true);
+    expect(out.CFBundleName).toBe('Runts');
   });
 
   it('is safe to run twice', () => {
-    const once = patchAppDelegate(TEMPLATE);
-    expect(patchAppDelegate(once)).toBe(once);
+    const once = addCarPlayScene(EXPO_PLIST);
+    expect(addCarPlayScene(once)).toEqual(once);
   });
 
-  it('adds the window property when the template has none', () => {
-    const out = patchAppDelegate(TEMPLATE.replace('  var window: UIWindow?\n\n', ''));
-    expect(out).toContain('var window: UIWindow?');
+  it("adds Expo's phone scene when the manifest has none", () => {
+    const out = addCarPlayScene({ CFBundleName: 'Runts' });
+    expect(out.UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication).toEqual([
+      {
+        UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+      },
+    ]);
   });
 
-  it('fails loudly when the template is not recognised', () => {
-    expect(() => patchAppDelegate('public class AppDelegate: ExpoAppDelegate {\n}\n')).toThrow('withCarPlay');
-  });
-});
-
-describe('PhoneSceneDelegate source', () => {
-  it('takes the root view controller from the launch window and forwards links', () => {
-    expect(PHONE_SCENE_DELEGATE).toContain('class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate');
-    expect(PHONE_SCENE_DELEGATE).toContain('launchWindow?.rootViewController');
-    expect(PHONE_SCENE_DELEGATE).toContain('openURLContexts');
-    expect(PHONE_SCENE_DELEGATE).toContain('continue userActivity');
-  });
-
-  it('does not start React Native itself (that would run the JS twice and skip expo-updates set-up order)', () => {
-    expect(PHONE_SCENE_DELEGATE).not.toContain('startReactNative');
-    expect(PHONE_SCENE_DELEGATE).not.toContain('initializeReactHost');
+  it('does not write its own phone delegate or touch AppDelegate any more', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../../plugins/withCarPlay.js'), 'utf8');
+    expect(src).not.toContain('PhoneSceneDelegate');
+    expect(src).not.toContain('AppDelegate.swift');
   });
 });
 
 describe('withCarPlay switch', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const withCarPlay = require('../../plugins/withCarPlay');
-
   it('returns the config untouched when CarPlay is not enabled for the environment', () => {
     const config = { name: 'Runts-Dev' };
     expect(withCarPlay(config)).toBe(config);

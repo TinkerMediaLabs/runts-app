@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Skeleton, SkeletonStoryPage } from '../../components/common/Skeleton';
-import { View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, FlatList, KeyboardAvoidingView, Keyboard, Platform, ActivityIndicator, Image } from 'react-native';
+import { View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, FlatList, KeyboardAvoidingView, Keyboard, Platform, ActivityIndicator, Image, type ViewInstance } from 'react-native';
 import { Text } from '@/components/common/AppText';
 import Button from '@/components/common/Button';
 import { TextInput } from '@/components/common/AppTextInput';
@@ -379,7 +379,7 @@ const focus = useRef<TextInput>(null);
 // would leave it just under the keyboard.
 const pageScrollRef = useRef<any>(null);
 
-const commentBoxRef = useRef<View>(null);
+const commentBoxRef = useRef<ViewInstance>(null);
 const scrollCommentIntoView = () => {
   setTimeout(() => {
     const box = commentBoxRef.current;

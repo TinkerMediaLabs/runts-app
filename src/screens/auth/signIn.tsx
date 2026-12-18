@@ -426,10 +426,7 @@ const SignIn = ({ navigation }: any) => {
                     </View>
                 )}
 
-                <StatusBar
-                    style="light"
-                    backgroundColor="transparent"
-                />
+                <StatusBar style="light" />
             </View>
         </TouchableWithoutFeedback>
     );

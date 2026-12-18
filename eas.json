@@ -18,7 +18,8 @@
         "APP_ENV": "development",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
-      "channel": "development"
+      "channel": "development",
+      "autoIncrement": true
     },
     "staging": {
       "distribution": "internal",
@@ -32,7 +33,8 @@
       "env": {
         "APP_ENV": "staging",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
-      }
+      },
+      "autoIncrement": true
     },
     "production": {
       "channel": "production",
@@ -41,6 +43,20 @@
         "APP_ENV": "production",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
+    },
+    "simulator": {
+      "distribution": "internal",
+      "channel": "staging",
+      "ios": {
+        "simulator": true,
+        "buildConfiguration": "Release"
+      },
+      "env": {
+        "APP_ENV": "staging",
+        "CARPLAY": "1",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      },
+      "autoIncrement": true
     }
   },
   "submit": {

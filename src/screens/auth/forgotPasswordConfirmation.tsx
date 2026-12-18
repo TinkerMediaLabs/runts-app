@@ -90,7 +90,7 @@ const ForgotPasswordConfirmation = ({ navigation, route }: any) => {
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
             >
-                <StatusBar style="light" backgroundColor="transparent" />
+                <StatusBar style="light" />
                 <KeyboardAvoidingView
                     behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                     style={{ flex: 1 }}
