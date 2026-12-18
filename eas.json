@@ -43,6 +43,20 @@
         "APP_ENV": "production",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
+    },
+    "simulator": {
+      "distribution": "internal",
+      "channel": "staging",
+      "ios": {
+        "simulator": true,
+        "buildConfiguration": "Release"
+      },
+      "env": {
+        "APP_ENV": "staging",
+        "CARPLAY": "1",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      },
+      "autoIncrement": true
     }
   },
   "submit": {
