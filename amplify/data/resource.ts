@@ -905,8 +905,19 @@ Comment: a
       id: a.id().required(),
       storyId: a.string().required(),
       month: a.string().required(),
-      qualified: a.integer(),
+      qualified: a.integer(),   // v1: qualified sittings (up to 3 per listener); kept for the audit and history
       seconds: a.integer(),
+      // v2 (specs 102e). The "Win" counters are the part that happened inside the story's first 28 days (decided when counted).
+      listeners: a.integer(),      // distinct qualified listeners
+      listenersWin: a.integer(),
+      ratingsN: a.integer(),       // ratings from qualified listeners (one per account, latest value)
+      ratingsSum: a.integer(),
+      ratingsNWin: a.integer(),
+      ratingsSumWin: a.integer(),
+      commenters: a.integer(),     // qualified listeners with at least one visible comment
+      commentersWin: a.integer(),
+      sharers: a.integer(),        // qualified listeners who shared (one per account)
+      sharersWin: a.integer(),
     })
     .secondaryIndexes(index => [
       index('month').sortKeys(['storyId']).name('byMonth'),
