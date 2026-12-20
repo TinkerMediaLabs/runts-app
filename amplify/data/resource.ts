@@ -485,6 +485,7 @@ Comment: a
       spiceRating: a.integer(),
       publishedAt: a.string(),
       publishedYear: a.integer(), 
+      liveAt: a.string(),   // exact go-live moment (ISO, UTC); starts the Creator Pool 28-day window. Set by the CMS (Publish now) or release-publisher. Blank on older stories: use publishedAt. Not indexed.
       // Aggregates — written by Lambdas, read by app
       avgRating: a.float(),
       numRatings: a.integer(),
@@ -1018,6 +1019,25 @@ Comment: a
     })
     .secondaryIndexes(index => [index('submissionId').sortKeys(['at']).name('bySubmission')])
     .authorization(allow => [allow.group('admin').to(['read'])]),
+  // ScheduledRelease: a story queued to go live at a set time (id = storyId, so a story has at most one). Written by the CMS;
+  // release-publisher (every 5 minutes) puts due PENDING rows live and marks them DONE or FAILED. See specs section 102d.
+  ScheduledRelease: a
+    .model({
+      id: a.id().required(),
+      storyId: a.string().required(),
+      title: a.string(),            // copy of the story title, for the queue screen
+      goLiveAt: a.string().required(),   // ISO UTC, e.g. 2026-12-21T01:00:00.000Z (Sunday 7 pm Central)
+      status: a.string().required(),     // PENDING | DONE | FAILED | CANCELLED
+      note: a.string(),             // why it failed, or "published" / "already live"
+      doneAt: a.string(),
+    })
+    .secondaryIndexes(index => [
+      index('status').sortKeys(['goLiveAt']).name('byStatusAndGoLiveAt'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['create', 'update', 'delete', 'read']),
+    ]),
+
   // PoolRun: one per month (id = "2026-11"). status: computing -> draft -> approved. Written only by the creatorPool function.
   // Money is in whole cents (floats hold whole numbers exactly far beyond any real amount).
   PoolRun: a

@@ -30,6 +30,7 @@ import { creatorSubmissions } from './functions/creator-submissions/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { reportIntake } from './functions/report-intake/resource';
 import { reportReminder } from './functions/report-reminder/resource';
+import { releasePublisher } from './functions/release-publisher/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
 import { sharePreview } from './functions/share-preview/resource';
@@ -86,6 +87,7 @@ const backend = defineBackend({
   commentWrite,
   reportIntake,
   reportReminder,
+  releasePublisher,
   carProgress,
   carPass,
   appleVerifyChallenge,
@@ -768,6 +770,17 @@ reportReminderFn.addToRolePolicy(new iam.PolicyStatement({
   resources: [`${commentFlagTable.tableArn}/index/*`],
 }));
 
+// Scheduled publishing: every 5 minutes puts due ScheduledRelease stories live (specs section 102d).
+const releaseTable = backend.data.resources.tables['ScheduledRelease'];
+const releasePublisherFn = backend.releasePublisher.resources.lambda as lambda.Function;
+releasePublisherFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+releasePublisherFn.addEnvironment('RELEASE_TABLE_NAME', releaseTable.tableName);
+releasePublisherFn.addEnvironment('ALERT_TOPIC_ARN', alertsTopic.topicArn);
+storyTable.grantReadData(releasePublisherFn);
+releaseTable.grantReadData(releasePublisherFn);
+releasePublisherFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:UpdateItem'], resources: [storyTable.tableArn, releaseTable.tableArn] }));
+alertsTopic.grantPublish(releasePublisherFn);
+
 const alarmsStack = backend.createStack('Alarms');
 const alarmAction = new SnsAction(alertsTopic);
 const watch = (alarm: cloudwatch.Alarm) => { alarm.addAlarmAction(alarmAction); return alarm; };
@@ -800,6 +813,7 @@ const allFunctions: Record<string, lambda.Function> = {
   deleteAccount: backend.deleteAccount.resources.lambda as lambda.Function,
   claimFreePremium: claimPremiumFn,
   freeStory: freeStoryFn,
+  releasePublisher: releasePublisherFn,
 };
 for (const [name, fn] of Object.entries(allFunctions)) {
   watch(new cloudwatch.Alarm(alarmsStack, `${name}Errors`, {
@@ -818,6 +832,7 @@ const scheduled: Array<[string, lambda.Function, Duration, number]> = [
   ['tagInsights', allFunctions.tagInsights, Duration.hours(6), 1],             // runs every 3h
   ['dataHealth', allFunctions.dataHealth, Duration.days(1), 2],                // runs daily
   ['reportReminder', allFunctions.reportReminder, Duration.hours(12), 1],      // runs every 6h
+  ['releasePublisher', allFunctions.releasePublisher, Duration.minutes(30), 1], // runs every 5 minutes
 ];
 for (const [name, fn, period, periods] of scheduled) {
   watch(new cloudwatch.Alarm(alarmsStack, `${name}Missed`, {
