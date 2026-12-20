@@ -925,6 +925,29 @@ Comment: a
     .authorization(allow => [
       allow.group('admin').to(['read']),
     ]),
+  // PoolActivityMonth: one row per person, story and month with their rating, visible comments and share, and a ledger of what is
+  // already counted in StoryPoolMonth (specs 102e). Written only by the pool-activity function and the share-log function, only with
+  // UpdateItem. `commentIds` (a DynamoDB string set of visible comment ids) is not declared here on purpose: nothing reads this table
+  // through AppSync. Account deletion removes the rows (user-cleanup); the totals keep what was counted.
+  PoolActivityMonth: a
+    .model({
+      id: a.id().required(),
+      userId: a.string().required(),
+      storyId: a.string().required(),
+      month: a.string().required(),
+      rating: a.integer(),
+      ratedAt: a.string(),
+      commentedAt: a.string(),
+      shared: a.integer(),
+      sharedAt: a.string(),
+      counted: a.string(),     // JSON ledger, see functions/pool-activity/core.ts
+    })
+    .secondaryIndexes(index => [
+      index('userId').name('byUserId'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
   PoolApplied: a
     .model({
       id: a.id().required(),

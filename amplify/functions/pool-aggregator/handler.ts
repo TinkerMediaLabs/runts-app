@@ -1,7 +1,8 @@
 import { DynamoDBClient, BatchGetItemCommand, TransactWriteItemsCommand } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import type { DynamoDBStreamEvent } from 'aws-lambda';
-import { chunk, combineDeltas, foldListeners, foldStream, markerId, parseImage, rowId, windowEndMs, type StreamRecord } from './core';
+import { chunk, combineDeltas, foldListeners, foldStream, markerId, newQualifiers, parseImage, rowId, windowEndMs, type StreamRecord } from './core';
+import { reconcile } from '../pool-activity/store';
 
 // Folds a batch of ListenMonth changes into StoryPoolMonth (one row per story and month: qualified listens and seconds).
 // EXACTLY ONCE per chunk: the totals and a "done" marker (PoolApplied) are written in ONE transaction, so a retried batch finds
@@ -79,5 +80,8 @@ export const handler = async (event: DynamoDBStreamEvent) => {
       throw e;
     }
   }
+  // Someone just qualified: if they already rated, commented or shared this month, that activity counts now. Repeating this is harmless.
+  const qualifiers = newQualifiers(records, id => durations.get(id)?.seconds);
+  for (const q of qualifiers) await reconcile(q.userId, q.storyId, q.month);
   console.log(`pool-aggregator: ${records.length} records, ${deltas.length} story-months, ${applied} chunks applied, ${skipped} already applied`);
 };

@@ -23,6 +23,7 @@ import { audioLinks } from './functions/audio-links/resource';
 import { freeStory } from './functions/free-story/resource';
 import { listenReport } from './functions/listen-report/resource';
 import { poolAggregator } from './functions/pool-aggregator/resource';
+import { poolActivity } from './functions/pool-activity/resource';
 import { creatorPool } from './functions/creator-pool/resource';
 import { creatorAdmin } from './functions/creator-admin/resource';
 import { creatorPortal } from './functions/creator-portal/resource';
@@ -79,6 +80,7 @@ const backend = defineBackend({
   freeStory,
   listenReport,
   poolAggregator,
+  poolActivity,
   creatorPool,
   creatorAdmin,
   creatorPortal,
@@ -518,6 +520,24 @@ poolAggregatorFn.addEventSource(new DynamoEventSource(listenRecordMonthTable, {
   bisectBatchOnError: true,
   onFailure,
 }));
+// ── pool-activity: Creator Pool v2 ratings and comments (specs 102e) ─────
+const poolActivityTable = backend.data.resources.tables['PoolActivityMonth'];
+const poolActivityFn = backend.poolActivity.resources.lambda as lambda.Function;
+for (const fn of [poolActivityFn, poolAggregatorFn]) {
+  fn.addEnvironment('POOL_ACTIVITY_TABLE_NAME', poolActivityTable.tableName);
+  fn.addEnvironment('POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+  fn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
+  fn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+  poolActivityTable.grantReadWriteData(fn);
+  poolMonthTable.grantReadWriteData(fn);
+  listenRecordMonthTable.grantReadData(fn);
+  storyTable.grantReadData(fn);
+}
+ratingTable.grantStreamRead(poolActivityFn);
+poolActivityFn.addEventSource(new DynamoEventSource(ratingTable, { startingPosition: StartingPosition.LATEST, batchSize: 10, retryAttempts: 3, bisectBatchOnError: true, onFailure }));
+commentTable.grantStreamRead(poolActivityFn);
+poolActivityFn.addEventSource(new DynamoEventSource(commentTable, { startingPosition: StartingPosition.LATEST, batchSize: 10, retryAttempts: 3, bisectBatchOnError: true, onFailure }));
+
 backend.data.resources.cfnResources.amplifyDynamoDbTables['PoolApplied'].timeToLiveAttribute = {
   attributeName: 'expiresAt',
   enabled: true,
@@ -666,6 +686,7 @@ const cleanupTargets: { model: string; index: string }[] = [
   { model: 'ListenMonth',         index: 'byUserId' },
   { model: 'CarListenState',      index: 'byUserId' },
   { model: 'CommentReport',       index: 'byUserAndComment' },
+  { model: 'PoolActivityMonth',   index: 'byUserId' },
 ];
 userCleanupFn.addEnvironment('CLEANUP_TARGETS', Stack.of(userCleanupFn).toJsonString(
   cleanupTargets.map(t => ({ table: backend.data.resources.tables[t.model].tableName, index: t.index })),
@@ -801,6 +822,7 @@ const allFunctions: Record<string, lambda.Function> = {
   listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
   listenReport: listenReportFn,
   poolAggregator: poolAggregatorFn,
+  poolActivity: poolActivityFn,
   creatorPool: creatorPoolFn,
   creatorAdmin: creatorAdminFn,
   creatorPortal: creatorPortalFn,

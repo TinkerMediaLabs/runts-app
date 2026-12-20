@@ -3,7 +3,7 @@
 // Pure logic, no storage. The qualifying rules are the ones in ../listen-report/core.ts, so there is a single definition.
 import { qualifiedSittings, type Sittings } from '../listen-report/core';
 
-export type RowImage = { storyId: string; month: string; sittings: Sittings; totalSeconds: number };
+export type RowImage = { userId?: string; storyId: string; month: string; sittings: Sittings; totalSeconds: number };
 export type StreamRecord = { eventName: 'INSERT' | 'MODIFY' | 'REMOVE'; eventID: string; oldImage?: RowImage | null; newImage?: RowImage | null; at?: number };   // at = when DynamoDB recorded the change (epoch ms)
 export type Delta = { storyId: string; month: string; qualified: number; seconds: number; listeners?: number; listenersWin?: number };
 
@@ -66,6 +66,20 @@ export function foldListeners(
   return [...byKey.values()];
 }
 
+// Listeners who just became qualified (none before, at least one now): their rating, comment and share activity, if any, now counts
+// (specs 102e), so the activity totals are reconciled for them after the listener counts are written.
+export function newQualifiers(records: StreamRecord[], durationOf: (storyId: string) => number | null | undefined): Array<{ userId: string; storyId: string; month: string }> {
+  const seen = new Map<string, { userId: string; storyId: string; month: string }>();
+  for (const r of records) {
+    if (r.eventName === 'REMOVE' || !r.newImage?.userId) continue;
+    const { userId, storyId, month } = r.newImage;
+    const d = durationOf(storyId);
+    if (qualifiedSittings(asRow(r.oldImage), d) >= 1 || qualifiedSittings(asRow(r.newImage), d) < 1) continue;
+    seen.set(`${userId}#${storyId}#${month}`, { userId, storyId, month });
+  }
+  return [...seen.values()];
+}
+
 // The v1 totals and the v2 listener counts for the same story and month, as one list of changes (sorted, so a retried batch splits the same way).
 export function combineDeltas(a: Delta[], b: Delta[]): Delta[] {
   const byKey = new Map<string, Delta>();
@@ -101,5 +115,5 @@ export function parseImage(item: any): RowImage | null {
   try { const j = JSON.parse(typeof item.sittings === 'string' ? item.sittings : '{}'); if (j && typeof j === 'object') sittings = j; } catch { /* damaged: count nothing */ }
   const clean: Sittings = {};
   for (const [k, v] of Object.entries(sittings)) if (Number.isFinite(v) && (v as number) > 0) clean[k] = v as number;
-  return { storyId: item.storyId, month: item.month, sittings: clean, totalSeconds: Number(item.totalSeconds ?? 0) || 0 };
+  return { userId: typeof item.userId === 'string' ? item.userId : undefined, storyId: item.storyId, month: item.month, sittings: clean, totalSeconds: Number(item.totalSeconds ?? 0) || 0 };
 }
