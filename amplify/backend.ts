@@ -779,6 +779,7 @@ releasePublisherFn.addEnvironment('ALERT_TOPIC_ARN', alertsTopic.topicArn);
 storyTable.grantReadData(releasePublisherFn);
 releaseTable.grantReadData(releasePublisherFn);
 releasePublisherFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:UpdateItem'], resources: [storyTable.tableArn, releaseTable.tableArn] }));
+releasePublisherFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${releaseTable.tableArn}/index/*`] }));   // grantReadData does not cover the table's indexes
 alertsTopic.grantPublish(releasePublisherFn);
 
 const alarmsStack = backend.createStack('Alarms');
