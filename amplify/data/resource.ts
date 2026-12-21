@@ -11,6 +11,7 @@ import { creatorPortal } from '../functions/creator-portal/resource';
 import { creatorSubmissions } from '../functions/creator-submissions/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
+import { shareLog } from '../functions/share-log/resource';
 import { carPass } from '../functions/car-pass/resource';
 import { type ClientSchema, a, defineData } from '@aws-amplify/backend';
 
@@ -485,6 +486,7 @@ Comment: a
       spiceRating: a.integer(),
       publishedAt: a.string(),
       publishedYear: a.integer(), 
+      liveAt: a.string(),   // exact go-live moment (ISO, UTC); starts the Creator Pool 28-day window. Set by the CMS (Publish now) or release-publisher. Blank on older stories: use publishedAt. Not indexed.
       // Aggregates — written by Lambdas, read by app
       avgRating: a.float(),
       numRatings: a.integer(),
@@ -904,11 +906,45 @@ Comment: a
       id: a.id().required(),
       storyId: a.string().required(),
       month: a.string().required(),
-      qualified: a.integer(),
+      qualified: a.integer(),   // v1: qualified sittings (up to 3 per listener); kept for the audit and history
       seconds: a.integer(),
+      // v2 (specs 102e). The "Win" counters are the part that happened inside the story's first 28 days (decided when counted).
+      listeners: a.integer(),      // distinct qualified listeners
+      listenersWin: a.integer(),
+      ratingsN: a.integer(),       // ratings from qualified listeners (one per account, latest value)
+      ratingsSum: a.integer(),
+      ratingsNWin: a.integer(),
+      ratingsSumWin: a.integer(),
+      commenters: a.integer(),     // qualified listeners with at least one visible comment
+      commentersWin: a.integer(),
+      sharers: a.integer(),        // qualified listeners who shared (one per account)
+      sharersWin: a.integer(),
     })
     .secondaryIndexes(index => [
       index('month').sortKeys(['storyId']).name('byMonth'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['read']),
+    ]),
+  // PoolActivityMonth: one row per person, story and month with their rating, visible comments and share, and a ledger of what is
+  // already counted in StoryPoolMonth (specs 102e). Written only by the pool-activity function and the share-log function, only with
+  // UpdateItem. `commentIds` (a DynamoDB string set of visible comment ids) is not declared here on purpose: nothing reads this table
+  // through AppSync. Account deletion removes the rows (user-cleanup); the totals keep what was counted.
+  PoolActivityMonth: a
+    .model({
+      id: a.id().required(),
+      userId: a.string().required(),
+      storyId: a.string().required(),
+      month: a.string().required(),
+      rating: a.integer(),
+      ratedAt: a.string(),
+      commentedAt: a.string(),
+      shared: a.integer(),
+      sharedAt: a.string(),
+      counted: a.string(),     // JSON ledger, see functions/pool-activity/core.ts
+    })
+    .secondaryIndexes(index => [
+      index('userId').name('byUserId'),
     ])
     .authorization(allow => [
       allow.group('admin').to(['read']),
@@ -1018,6 +1054,25 @@ Comment: a
     })
     .secondaryIndexes(index => [index('submissionId').sortKeys(['at']).name('bySubmission')])
     .authorization(allow => [allow.group('admin').to(['read'])]),
+  // ScheduledRelease: a story queued to go live at a set time (id = storyId, so a story has at most one). Written by the CMS;
+  // release-publisher (every 5 minutes) puts due PENDING rows live and marks them DONE or FAILED. See specs section 102d.
+  ScheduledRelease: a
+    .model({
+      id: a.id().required(),
+      storyId: a.string().required(),
+      title: a.string(),            // copy of the story title, for the queue screen
+      goLiveAt: a.string().required(),   // ISO UTC, e.g. 2026-12-21T01:00:00.000Z (Sunday 7 pm Central)
+      status: a.string().required(),     // PENDING | DONE | FAILED | CANCELLED
+      note: a.string(),             // why it failed, or "published" / "already live"
+      doneAt: a.string(),
+    })
+    .secondaryIndexes(index => [
+      index('status').sortKeys(['goLiveAt']).name('byStatusAndGoLiveAt'),
+    ])
+    .authorization(allow => [
+      allow.group('admin').to(['create', 'update', 'delete', 'read']),
+    ]),
+
   // PoolRun: one per month (id = "2026-11"). status: computing -> draft -> approved. Written only by the creatorPool function.
   // Money is in whole cents (floats hold whole numbers exactly far beyond any real amount).
   PoolRun: a
@@ -1036,6 +1091,18 @@ Comment: a
       computedAt: a.string(),
       approvedAt: a.string(),
       approvedBy: a.string(),
+      // Formula v2 (Creator Pool v2): absent on runs made with formula 1.
+      formulaVersion: a.integer(),
+      paramsJson: a.string(),             // every setting the run used (core2 ParamsV2), so a month can always be explained
+      newStoryPoolCents: a.float(),
+      bonusPoolCents: a.float(),
+      listeningBaseCents: a.float(),
+      newStoryPaidCents: a.float(),
+      bonusPaidCents: a.float(),
+      listeningCents: a.float(),          // includes the unspent money rolled in from the two bonus layers
+      unspentNewCents: a.float(),
+      unspentBonusCents: a.float(),
+      bandsJson: a.string(),              // per band: stories, points, share, Listening and bonus money
     })
     .authorization(allow => [
       allow.group('admin').to(['read']),
@@ -1050,6 +1117,24 @@ Comment: a
       qualified: a.float(),
       weightUnits: a.float(),
       amountCents: a.float(),
+      // Formula v2 (absent on formula 1 lines)
+      band: a.string(),
+      listeners: a.integer(),
+      ratingsN: a.integer(),
+      ratingsSum: a.integer(),
+      commenters: a.integer(),
+      sharers: a.integer(),
+      pointsMicro: a.float(),             // points in millionths (1,000,000 = 1 point)
+      windowEndsThisMonth: a.boolean(),
+      windowListeners: a.integer(),
+      windowRatingsN: a.integer(),
+      windowRatingsSum: a.integer(),
+      windowComments: a.integer(),
+      windowShares: a.integer(),
+      newStoryCents: a.float(),
+      bonusCents: a.float(),
+      bonusPlace: a.integer(),            // 0 = none, 1-3 = place in the band
+      listeningCents: a.float(),
     })
     .secondaryIndexes(index => [
       index('month').sortKeys(['storyId']).name('byMonth'),
@@ -1232,6 +1317,13 @@ Comment: a
     .returns(a.ref('CommentWriteResult'))
     .authorization(allow => [allow.authenticated()])
     .handler(a.handler.function(commentWrite)),
+  // The app calls this when a signed-in person shares a story (Creator Pool v2: one share per person, story and month).
+  logShare: a
+    .mutation()
+    .arguments({ storyId: a.string().required() })
+    .returns(a.boolean())
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(shareLog)),
   editComment: a
     .mutation()
     .arguments({
@@ -1298,7 +1390,7 @@ Comment: a
     .handler(a.handler.function(creatorSubmissions)),
   creatorPool: a
     .mutation()
-    .arguments({ action: a.string().required(), month: a.string(), netRevenueCents: a.float(), poolBp: a.integer(), payeeId: a.string(), method: a.string(), reference: a.string(), paidOn: a.string(), reason: a.string() })
+    .arguments({ action: a.string().required(), month: a.string(), netRevenueCents: a.float(), poolBp: a.integer(), payeeId: a.string(), method: a.string(), reference: a.string(), paidOn: a.string(), reason: a.string(), formula: a.integer(), paramsJson: a.string() })
     .returns(a.string())
     .authorization(allow => [allow.group('admin')])
     .handler(a.handler.function(creatorPool)),

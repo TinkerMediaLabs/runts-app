@@ -2,6 +2,7 @@ jest.mock('../../amplify/functions/creator-pool/store', () => ({
   readRuns: jest.fn(), readMonthTotals: jest.fn(), readStoryPoolFields: jest.fn(), readPayees: jest.fn(),
   readCarriedOut: jest.fn(), replaceRun: jest.fn(), approveRun: jest.fn(),
   readPoolMonthRows: jest.fn(), readStoryDurations: jest.fn(), scanListenMonth: jest.fn(),
+  readActivityMonth: jest.fn(), readPoolMonthCounters: jest.fn(), readStoryFactsV2: jest.fn(), replaceRunV2: jest.fn(),
 }));
 import * as store from '../../amplify/functions/creator-pool/store';
 import { handler } from '../../amplify/functions/creator-pool/handler';
@@ -9,7 +10,8 @@ import { handler } from '../../amplify/functions/creator-pool/handler';
 const s = store as jest.Mocked<typeof store>;
 const admin = { groups: ['admin'], username: 'randy' };
 const ev = (args: any, identity: any = admin) => ({ identity: identity === null ? undefined : identity, arguments: args });
-const run = (over: any = {}) => ev({ action: 'run', month: '2026-11', netRevenueCents: 192300, ...over });
+// These tests cover the original (formula 1) calculation, which stays available for re-running earlier months. Formula 2 is in creatorPoolHandler2.test.ts.
+const run = (over: any = {}) => ev({ action: 'run', month: '2026-11', netRevenueCents: 192300, formula: 1, ...over });
 const ok = { agreementSigned: true, taxOnFile: true, payoutReady: true };
 
 beforeEach(() => {
@@ -123,6 +125,21 @@ describe('creatorPool audit', () => {
     s.readStoryDurations.mockImplementation(async (ids: string[]) => Object.fromEntries(ids.map(id => [id, 3600])));
     s.scanListenMonth.mockImplementation(async (_m: string, _d: number, onItems: any) => { await onItems([row('a1', { s1aaaaaaa: 400 }), row('a1', { s1bbbbbbb: 400 }), row('b1', { s1aaaaaaa: 400 })]); });
     s.readPoolMonthRows.mockResolvedValue([{ storyId: 'a1', qualified: 2, seconds: 800 }, { storyId: 'b1', qualified: 1, seconds: 400 }]);
+    s.readActivityMonth.mockResolvedValue([]);
+    s.readPoolMonthCounters.mockResolvedValue([{ storyId: 'a1', listeners: 2 }, { storyId: 'b1', listeners: 1 }]);
+    s.readStoryFactsV2.mockResolvedValue({});
+  });
+  it('v2: recounts listeners and activity, and finds a rating that was not counted', async () => {
+    const listen = (id: string, storyId: string) => ({ id, storyId, month: '2026-11', sittings: JSON.stringify({ s1aaaaaaa: 400 }), totalSeconds: 400 });
+    s.scanListenMonth.mockImplementation(async (_m: string, _d: number, onItems: any) => { await onItems([listen('u1#a1#2026-11', 'a1'), listen('u2#a1#2026-11', 'a1')]); });
+    s.readPoolMonthRows.mockResolvedValue([{ storyId: 'a1', qualified: 2, seconds: 800 }]);
+    s.readActivityMonth.mockResolvedValue([{ id: 'u1#a1#2026-11', storyId: 'a1', rating: 8, ratedAt: '2026-11-05T00:00:00.000Z', commentIds: [], counted: null }]);
+    s.readStoryFactsV2.mockResolvedValue({ a1: { payeeId: 'ann', durationSeconds: 3600, liveAt: '2026-11-01T00:00:00.000Z', publishedAt: null } });
+    s.readPoolMonthCounters.mockResolvedValue([{ storyId: 'a1', listeners: 2 }]);          // the rating of 8 never reached the totals
+    const out = JSON.parse(await handler(audit()));
+    expect(out.ok).toBe(true);                                                              // the original counters match
+    expect(out.v2).toMatchObject({ ok: false, activityRows: 1, listenerRowsQualified: 2, ledgerDrift: 1, understated: { count: 1 } });
+    expect(out.v2.understated.items.map((d: any) => d.field)).toEqual(['ratingsN', 'ratingsSum', 'ratingsNWin', 'ratingsSumWin']);
   });
   it('reports a clean month and writes nothing', async () => {
     const out = JSON.parse(await handler(audit()));
