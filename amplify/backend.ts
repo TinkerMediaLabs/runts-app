@@ -24,6 +24,7 @@ import { freeStory } from './functions/free-story/resource';
 import { listenReport } from './functions/listen-report/resource';
 import { poolAggregator } from './functions/pool-aggregator/resource';
 import { poolActivity } from './functions/pool-activity/resource';
+import { shareLog } from './functions/share-log/resource';
 import { creatorPool } from './functions/creator-pool/resource';
 import { creatorAdmin } from './functions/creator-admin/resource';
 import { creatorPortal } from './functions/creator-portal/resource';
@@ -81,6 +82,7 @@ const backend = defineBackend({
   listenReport,
   poolAggregator,
   poolActivity,
+  shareLog,
   creatorPool,
   creatorAdmin,
   creatorPortal,
@@ -523,7 +525,8 @@ poolAggregatorFn.addEventSource(new DynamoEventSource(listenRecordMonthTable, {
 // ── pool-activity: Creator Pool v2 ratings and comments (specs 102e) ─────
 const poolActivityTable = backend.data.resources.tables['PoolActivityMonth'];
 const poolActivityFn = backend.poolActivity.resources.lambda as lambda.Function;
-for (const fn of [poolActivityFn, poolAggregatorFn]) {
+const shareLogFn = backend.shareLog.resources.lambda as lambda.Function;
+for (const fn of [poolActivityFn, poolAggregatorFn, shareLogFn]) {
   fn.addEnvironment('POOL_ACTIVITY_TABLE_NAME', poolActivityTable.tableName);
   fn.addEnvironment('POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
   fn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
@@ -823,6 +826,7 @@ const allFunctions: Record<string, lambda.Function> = {
   listenReport: listenReportFn,
   poolAggregator: poolAggregatorFn,
   poolActivity: poolActivityFn,
+  shareLog: shareLogFn,
   creatorPool: creatorPoolFn,
   creatorAdmin: creatorAdminFn,
   creatorPortal: creatorPortalFn,

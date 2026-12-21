@@ -11,6 +11,7 @@ import { creatorPortal } from '../functions/creator-portal/resource';
 import { creatorSubmissions } from '../functions/creator-submissions/resource';
 import { audioLinks } from '../functions/audio-links/resource';
 import { commentWrite } from '../functions/comment-write/resource';
+import { shareLog } from '../functions/share-log/resource';
 import { carPass } from '../functions/car-pass/resource';
 import { type ClientSchema, a, defineData } from '@aws-amplify/backend';
 
@@ -1286,6 +1287,13 @@ Comment: a
     .returns(a.ref('CommentWriteResult'))
     .authorization(allow => [allow.authenticated()])
     .handler(a.handler.function(commentWrite)),
+  // The app calls this when a signed-in person shares a story (Creator Pool v2: one share per person, story and month).
+  logShare: a
+    .mutation()
+    .arguments({ storyId: a.string().required() })
+    .returns(a.boolean())
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(shareLog)),
   editComment: a
     .mutation()
     .arguments({

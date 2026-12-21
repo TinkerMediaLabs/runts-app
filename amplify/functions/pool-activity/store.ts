@@ -42,15 +42,17 @@ export async function applyChange(c: ActivityChange): Promise<void> {
   }
 }
 
-/** Record a share (one per person, story and month). */
-export async function applyShare(userId: string, storyId: string, month: string, atIso: string): Promise<void> {
+/** Record a share (one per person, story and month). True when this is the first share of the month (so the totals need a look). */
+export async function applyShare(userId: string, storyId: string, month: string, atIso: string): Promise<boolean> {
   const t = T();
-  await db.send(new UpdateItemCommand({
+  const res = await db.send(new UpdateItemCommand({
     TableName: t.activity, Key: { id: { S: activityId(userId, storyId, month) } },
     UpdateExpression: 'SET userId = :u, storyId = :s, #m = :m, #t = if_not_exists(#t, :tn), shared = :one, sharedAt = if_not_exists(sharedAt, :at)',
     ExpressionAttributeNames: { '#m': 'month', '#t': '__typename' },
     ExpressionAttributeValues: { ':u': { S: userId }, ':s': { S: storyId }, ':m': { S: month }, ':tn': { S: 'PoolActivityMonth' }, ':one': { N: '1' }, ':at': { S: atIso } },
+    ReturnValues: 'UPDATED_OLD',
   }));
+  return !res.Attributes?.shared;
 }
 
 /** Bring the totals in line with what this row should contribute. Exactly once: the ledger and the totals change in one
