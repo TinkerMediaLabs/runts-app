@@ -47,8 +47,8 @@ export async function applyShare(userId: string, storyId: string, month: string,
   const t = T();
   const res = await db.send(new UpdateItemCommand({
     TableName: t.activity, Key: { id: { S: activityId(userId, storyId, month) } },
-    UpdateExpression: 'SET userId = :u, storyId = :s, #m = :m, #t = if_not_exists(#t, :tn), shared = :one, sharedAt = if_not_exists(sharedAt, :at)',
-    ExpressionAttributeNames: { '#m': 'month', '#t': '__typename' },
+    UpdateExpression: 'SET userId = :u, storyId = :s, #m = :m, #t = if_not_exists(#t, :tn), #sh = :one, sharedAt = if_not_exists(sharedAt, :at)',
+    ExpressionAttributeNames: { '#m': 'month', '#t': '__typename', '#sh': 'shared' },
     ExpressionAttributeValues: { ':u': { S: userId }, ':s': { S: storyId }, ':m': { S: month }, ':tn': { S: 'PoolActivityMonth' }, ':one': { N: '1' }, ':at': { S: atIso } },
     ReturnValues: 'UPDATED_OLD',
   }));

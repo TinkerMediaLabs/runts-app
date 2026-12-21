@@ -21,6 +21,10 @@ export async function shareStory(id: string, title: string | null | undefined): 
 
 async function logStoryShare(storyId: string): Promise<void> {
   try {
-    await generateClient<Schema>().mutations.logShare({ storyId });
-  } catch { /* the share itself already happened */ }
+    const res = await generateClient<Schema>().mutations.logShare({ storyId });
+    if (__DEV__ && (res as any)?.errors?.length) console.warn('logShare errors', JSON.stringify((res as any).errors));
+  } catch (e) {
+    // the share itself already happened; only developers see why a share was not logged
+    if (__DEV__) console.warn('logShare failed', e);
+  }
 }
