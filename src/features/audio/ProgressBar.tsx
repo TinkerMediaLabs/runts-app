@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   track: { position: 'relative', justifyContent: 'center' },
-  loader: { ...StyleSheet.absoluteFillObject, justifyContent: 'center' },
+  loader: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',

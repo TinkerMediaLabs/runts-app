@@ -1,4 +1,4 @@
-import { foldStream, chunk, markerId, rowId, parseImage, MAX_ITEMS_PER_TRANSACTION, type StreamRecord, type RowImage } from '../../amplify/functions/pool-aggregator/core';
+import { foldListeners, combineDeltas, windowEndMs, foldStream, chunk, markerId, rowId, parseImage, MAX_ITEMS_PER_TRANSACTION, type StreamRecord, type RowImage } from '../../amplify/functions/pool-aggregator/core';
 
 const img = (storyId: string, sittings: Record<string, number>, month = '2026-12'): RowImage =>
   ({ storyId, month, sittings, totalSeconds: Object.values(sittings).reduce((a, b) => a + b, 0) });
@@ -82,5 +82,49 @@ describe('parseImage', () => {
     expect(parseImage({ month: '2026-12' })).toBeNull();
     expect(parseImage({ storyId: 's1', month: '2026-12', sittings: '{broken', totalSeconds: 'x' })).toEqual({ storyId: 's1', month: '2026-12', sittings: {}, totalSeconds: 0 });
     expect(parseImage({ storyId: 's1', month: '2026-12', sittings: '{"a":-5,"b":"x","c":60}' })!.sittings).toEqual({ c: 60 });
+  });
+});
+
+
+describe('v2 listener counts (distinct, with the 28-day window)', () => {
+  const DAY = 24 * 3600 * 1000;
+  const T0 = Date.parse('2026-12-21T01:00:00Z');
+  const endOf = () => T0 + 28 * DAY;
+  const at = (rec: StreamRecord, ms: number): StreamRecord => ({ ...rec, at: ms });
+  const long = () => 3600;
+  it('a listener counts once however many sittings qualify', () => {
+    const o = img('s1', { a: 400, b: 400 });
+    const n = img('s1', { a: 400, b: 400, c: 400 });
+    const r = foldListeners([at(ins('e1', o), T0 + DAY), at(mod('e2', o, n), T0 + 2 * DAY)], long, endOf);
+    expect(r[0]).toMatchObject({ listeners: 1, listenersWin: 1 });
+  });
+  it('a listener who qualifies after the window counts, but not in the window', () => {
+    const r = foldListeners([at(ins('e1', img('s1', { a: 400 })), T0 + 29 * DAY)], long, endOf);
+    expect(r[0]).toMatchObject({ listeners: 1, listenersWin: 0 });
+  });
+  it('listening that does not qualify counts nothing', () => {
+    expect(foldListeners([at(ins('e1', img('s1', { a: 100 })), T0)], long, endOf)).toEqual([]);
+  });
+  it('REMOVE changes nothing', () => {
+    const r: StreamRecord = { eventName: 'REMOVE', eventID: 'e1', oldImage: img('s1', { a: 400 }), newImage: null, at: T0 };
+    expect(foldListeners([r], long, endOf)).toEqual([]);
+  });
+  it('with no window known nothing is in the window', () => {
+    expect(foldListeners([at(ins('e1', img('s1', { a: 400 })), T0)], long, () => null)[0]).toMatchObject({ listeners: 1, listenersWin: 0 });
+  });
+  it('windowEnd is 28 days after liveAt, else publishedAt', () => {
+    expect(windowEndMs({ liveAt: '2026-12-21T01:00:00.000Z' })).toBe(T0 + 28 * DAY);
+    expect(windowEndMs({ publishedAt: '2026-12-21T01:00:00.000Z' })).toBe(T0 + 28 * DAY);
+    expect(windowEndMs({})).toBeNull();
+  });
+  it('combines with the v1 totals into one sorted list', () => {
+    const recs = [at(ins('e1', img('s2', { a: 400 })), T0), at(ins('e2', img('s1', { a: 400 })), T0)];
+    const c = combineDeltas(foldStream(recs, long), foldListeners(recs, long, endOf));
+    expect(c.map(x => x.storyId)).toEqual(['s1', 's2']);
+    expect(c[0]).toMatchObject({ qualified: 1, seconds: 400, listeners: 1, listenersWin: 1 });
+  });
+  it('a retried batch gives the same result', () => {
+    const recs = [at(ins('e1', img('s1', { a: 400 })), T0)];
+    expect(combineDeltas(foldStream(recs, long), foldListeners(recs, long, endOf))).toEqual(combineDeltas(foldStream(recs, long), foldListeners(recs, long, endOf)));
   });
 });

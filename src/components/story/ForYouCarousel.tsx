@@ -391,7 +391,10 @@ const ForYouCarousel = ({ stories, tagMap }: {
                 snapEnabled
                 customAnimation={parallaxFade}
                 style={{ width }}
-                onConfigurePanGesture={(panGesture) => {
+                // react-native-reanimated-carousel 4.x types this as the old gesture-handler builder; gesture-handler 3 renamed
+                // that type but still hands the carousel the old builder at runtime, so the call works. Hence `any` here.
+                // Carousel 5.x replaced this API (no width/height/customAnimation); porting to it is a later job.
+                onConfigurePanGesture={(panGesture: any) => {
                     panGesture.activeOffsetX([-10, 10]);
                 }}
             />

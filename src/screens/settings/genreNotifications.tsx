@@ -51,9 +51,9 @@ const GenreNotificationsScreen = ({ navigation }: any) => {
                             <Text style={styles.intro}>
                                 Get a note when a new story appears in a genre you follow. You will get at most one genre note a day.
                             </Text>
-                        ) : null}
+                        ) : undefined}
                         renderItem={({ item }: any) => <GenreRow tag={item.tag} followRecord={item.followRecord} />}
-                        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ margin: 16 }} /> : null}
+                        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ margin: 16 }} /> : undefined}
                         ListEmptyComponent={
                             <EmptyState
                                 icon={<Icon name="tags" size={40} color={colors.textTertiary} />}

@@ -2,6 +2,8 @@
 import { DynamoDBClient, QueryCommand, ScanCommand, GetItemCommand, BatchGetItemCommand, BatchWriteItemCommand, PutItemCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { marshall, unmarshall } from '@aws-sdk/util-dynamodb';
 import type { PayeeInput, RunRecord, RunResult } from './core';
+import type { RunResultV2 } from './core2';
+import type { PoolMonthRow, StoryFacts } from './inputs2';
 import { payoutId, type PayeeContact, type PayoutRow, type PaymentPlan, type StatementRow } from './payout';
 
 const dynamo = new DynamoDBClient({});
@@ -14,6 +16,7 @@ const T = {
   line: process.env.LINE_TABLE_NAME!,
   statement: process.env.STATEMENT_TABLE_NAME!,
   payout: process.env.PAYOUT_TABLE_NAME!,
+  activity: process.env.POOL_ACTIVITY_TABLE_NAME!,
 };
 const chunks = <X>(xs: X[], n: number): X[][] => { const o: X[][] = []; for (let i = 0; i < xs.length; i += n) o.push(xs.slice(i, i + n)); return o; };
 
@@ -188,7 +191,7 @@ export async function scanListenMonth(month: string, deadline: number, onItems: 
       const res = await dynamo.send(new ScanCommand({
         TableName: T.listen, Segment: segment, TotalSegments: AUDIT_SEGMENTS, ExclusiveStartKey: key,
         FilterExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
-        ProjectionExpression: 'storyId, #m, sittings, totalSeconds',
+        ProjectionExpression: 'id, storyId, #m, sittings, totalSeconds',
       }));
       await onItems((res.Items ?? []).map(i => unmarshall(i)));
       key = res.LastEvaluatedKey;
@@ -291,4 +294,93 @@ export async function voidPayoutRow(month: string, payeeId: string, by: string, 
     if (e?.name === 'ConditionalCheckFailedException') return false;
     throw e;
   }
+}
+
+// ── formula v2 (see core2.ts, inputs2.ts and specs section 102h) ──
+
+// Every stored counter of every story that has a row in the month.
+export async function readPoolMonthCounters(month: string): Promise<PoolMonthRow[]> {
+  const rows = await queryAll({
+    TableName: T.poolMonth, IndexName: 'byMonth',
+    KeyConditionExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
+  });
+  return rows.map(r => ({ ...r, storyId: r.storyId as string }));
+}
+
+// What the calculation needs to know about each story: who is paid, how long it is, when it went live.
+export async function readStoryFactsV2(ids: string[]): Promise<Record<string, StoryFacts>> {
+  const out: Record<string, StoryFacts> = {};
+  for (const part of chunks(ids, 100)) {
+    let keys: any[] = part.map(id => ({ id: { S: id } }));
+    for (let attempt = 0; attempt < 5 && keys.length; attempt++) {
+      const res = await dynamo.send(new BatchGetItemCommand({ RequestItems: { [T.story]: { Keys: keys, ProjectionExpression: 'id, poolPayeeId, #d, liveAt, publishedAt', ExpressionAttributeNames: { '#d': 'duration' } } } }));
+      for (const i of res.Responses?.[T.story] ?? []) {
+        const u: any = unmarshall(i);
+        out[u.id] = { payeeId: u.poolPayeeId ?? null, durationSeconds: Number(u.duration ?? 0) || null, liveAt: u.liveAt ?? null, publishedAt: u.publishedAt ?? null };
+      }
+      keys = (res.UnprocessedKeys?.[T.story]?.Keys as any[]) ?? [];
+    }
+    if (keys.length) throw new Error('Could not read every story; run it again.');
+  }
+  return out;
+}
+
+export type RunMetaV2 = { month: string; netRevenueCents: number; computedAt: string };
+
+// Same shape as replaceRun: the run says `computing` until every row is written. New attributes only (no index changes), so existing
+// v1 runs and their rows are untouched.
+export async function replaceRunV2(meta: RunMetaV2, r: RunResultV2): Promise<void> {
+  const now = meta.computedAt;
+  const base = (typename: string) => ({ __typename: typename, createdAt: now, updatedAt: now });
+  await dynamo.send(new PutItemCommand({ TableName: T.run, Item: marshall({
+    id: meta.month, month: meta.month, status: 'computing', formulaVersion: 2, paramsJson: JSON.stringify(r.params),
+    netRevenueCents: meta.netRevenueCents, poolBp: r.params.poolBp, poolCents: r.poolCents,
+    newStoryPoolCents: r.newStoryPoolCents, bonusPoolCents: r.bonusPoolCents, listeningBaseCents: r.listeningBaseCents,
+    newStoryPaidCents: r.newStoryPaidCents, bonusPaidCents: r.bonusPaidCents, listeningCents: r.listeningCents,
+    unspentNewCents: r.unspentNewCents, unspentBonusCents: r.unspentBonusCents, bandsJson: JSON.stringify(r.bands),
+    runtsKeepsCents: r.runtsKeepsCents, unallocatedCents: r.unallocatedCents,
+    storyCount: r.lines.length, payeeCount: r.statements.length, computedAt: now, ...base('PoolRun'),
+  }, { removeUndefinedValues: true }) }));
+
+  for (const [table, index] of [[T.line, 'byMonth'], [T.statement, 'byMonth']] as const) {
+    const old = await queryAll({ TableName: table, IndexName: index, KeyConditionExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: meta.month } }, ProjectionExpression: 'id' });
+    await batchWrite(table, old.map(o => ({ DeleteRequest: { Key: { id: { S: o.id } } } })));
+  }
+  await batchWrite(T.line, r.lines.map(l => ({ PutRequest: { Item: marshall({
+    id: `${meta.month}#${l.storyId}`, month: meta.month, storyId: l.storyId, payeeId: l.payeeId ?? undefined, amountCents: l.amountCents,
+    band: l.band, listeners: l.listeners, ratingsN: l.ratingsN, ratingsSum: l.ratingsSum, commenters: l.commenters, sharers: l.sharers,
+    pointsMicro: l.pointsMicro, windowEndsThisMonth: l.windowEndsThisMonth, windowListeners: l.windowListeners, windowRatingsN: l.windowRatingsN,
+    windowRatingsSum: l.windowRatingsSum, windowComments: l.windowComments, windowShares: l.windowShares,
+    newStoryCents: l.newStoryCents, bonusCents: l.bonusCents, bonusPlace: l.bonusPlace, listeningCents: l.listeningCents, ...base('PoolStoryLine'),
+  }, { removeUndefinedValues: true }) } })));
+  await batchWrite(T.statement, r.statements.map(s => ({ PutRequest: { Item: marshall({
+    id: `${meta.month}#${s.payeeId}`, month: meta.month, payeeId: s.payeeId, earnedCents: s.earnedCents, carriedInCents: s.carriedInCents,
+    payableCents: s.payableCents, status: s.status, heldReasons: s.heldReasons, carriedOutCents: s.carriedOutCents, storyIds: s.storyIds,
+    ...base('PoolStatement'),
+  }, { removeUndefinedValues: true }) } })));
+
+  await dynamo.send(new UpdateItemCommand({
+    TableName: T.run, Key: { id: { S: meta.month } },
+    UpdateExpression: 'SET #s = :d, updatedAt = :t', ExpressionAttributeNames: { '#s': 'status' },
+    ExpressionAttributeValues: { ':d': { S: 'draft' }, ':t': { S: now } },
+  }));
+}
+
+// Every person's activity row for the month (rating, comment ids, share and the ledger of what was counted). Read by a filtered scan:
+// the table is small (one row per person who rated, commented or shared) and this only runs for the audit.
+export async function readActivityMonth(month: string, deadline: number): Promise<any[]> {
+  const out: any[] = [];
+  let key: any;
+  do {
+    if (Date.now() > deadline) throw new Error('The activity table is too large to check on demand now. Use a table export for this month instead.');
+    const res = await dynamo.send(new ScanCommand({
+      TableName: T.activity, ExclusiveStartKey: key, FilterExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
+    }));
+    for (const i of res.Items ?? []) {
+      const u: any = unmarshall(i);
+      out.push({ id: u.id, storyId: u.storyId, rating: u.rating ?? null, ratedAt: u.ratedAt, commentIds: u.commentIds ? [...u.commentIds] : [], commentedAt: u.commentedAt, shared: u.shared ?? null, sharedAt: u.sharedAt, counted: u.counted ?? null });
+    }
+    key = res.LastEvaluatedKey;
+  } while (key);
+  return out;
 }

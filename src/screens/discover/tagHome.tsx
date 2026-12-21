@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',   // the title is the focal point, in the middle of the image
     },
     heroImage: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
     },
     heroTopRow: {
         position: 'absolute',

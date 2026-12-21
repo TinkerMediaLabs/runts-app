@@ -119,7 +119,7 @@ const { data: tagMap = {} } = useTagNames(allTagIds);
       data={stories}
       onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
       onEndReachedThreshold={0.4}
-      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} /> : null}
+      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} /> : undefined}
     keyExtractor={item => item.id ?? item.userRating.toString()}      renderItem={({ item }) => (
         <FavoriteStoryRow story={item} authorMap={authorMap} tagMap={tagMap} />
       )}

@@ -61,7 +61,7 @@ export default function BottomSheet({ visible, onClose, title, titleSize, childr
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   wrapper: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: colors.surface1,

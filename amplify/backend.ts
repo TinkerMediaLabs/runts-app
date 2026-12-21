@@ -23,6 +23,8 @@ import { audioLinks } from './functions/audio-links/resource';
 import { freeStory } from './functions/free-story/resource';
 import { listenReport } from './functions/listen-report/resource';
 import { poolAggregator } from './functions/pool-aggregator/resource';
+import { poolActivity } from './functions/pool-activity/resource';
+import { shareLog } from './functions/share-log/resource';
 import { creatorPool } from './functions/creator-pool/resource';
 import { creatorAdmin } from './functions/creator-admin/resource';
 import { creatorPortal } from './functions/creator-portal/resource';
@@ -30,6 +32,7 @@ import { creatorSubmissions } from './functions/creator-submissions/resource';
 import { commentWrite } from './functions/comment-write/resource';
 import { reportIntake } from './functions/report-intake/resource';
 import { reportReminder } from './functions/report-reminder/resource';
+import { releasePublisher } from './functions/release-publisher/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
 import { sharePreview } from './functions/share-preview/resource';
@@ -78,6 +81,8 @@ const backend = defineBackend({
   freeStory,
   listenReport,
   poolAggregator,
+  poolActivity,
+  shareLog,
   creatorPool,
   creatorAdmin,
   creatorPortal,
@@ -86,6 +91,7 @@ const backend = defineBackend({
   commentWrite,
   reportIntake,
   reportReminder,
+  releasePublisher,
   carProgress,
   carPass,
   appleVerifyChallenge,
@@ -516,6 +522,25 @@ poolAggregatorFn.addEventSource(new DynamoEventSource(listenRecordMonthTable, {
   bisectBatchOnError: true,
   onFailure,
 }));
+// ── pool-activity: Creator Pool v2 ratings and comments (specs 102e) ─────
+const poolActivityTable = backend.data.resources.tables['PoolActivityMonth'];
+const poolActivityFn = backend.poolActivity.resources.lambda as lambda.Function;
+const shareLogFn = backend.shareLog.resources.lambda as lambda.Function;
+for (const fn of [poolActivityFn, poolAggregatorFn, shareLogFn]) {
+  fn.addEnvironment('POOL_ACTIVITY_TABLE_NAME', poolActivityTable.tableName);
+  fn.addEnvironment('POOL_MONTH_TABLE_NAME', poolMonthTable.tableName);
+  fn.addEnvironment('LISTEN_MONTH_TABLE_NAME', listenRecordMonthTable.tableName);
+  fn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+  poolActivityTable.grantReadWriteData(fn);
+  poolMonthTable.grantReadWriteData(fn);
+  listenRecordMonthTable.grantReadData(fn);
+  storyTable.grantReadData(fn);
+}
+ratingTable.grantStreamRead(poolActivityFn);
+poolActivityFn.addEventSource(new DynamoEventSource(ratingTable, { startingPosition: StartingPosition.LATEST, batchSize: 10, retryAttempts: 3, bisectBatchOnError: true, onFailure }));
+commentTable.grantStreamRead(poolActivityFn);
+poolActivityFn.addEventSource(new DynamoEventSource(commentTable, { startingPosition: StartingPosition.LATEST, batchSize: 10, retryAttempts: 3, bisectBatchOnError: true, onFailure }));
+
 backend.data.resources.cfnResources.amplifyDynamoDbTables['PoolApplied'].timeToLiveAttribute = {
   attributeName: 'expiresAt',
   enabled: true,
@@ -537,6 +562,8 @@ creatorPoolFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
 creatorPoolFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
 creatorPoolFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
 poolMonthTable.grantReadData(creatorPoolFn);
+creatorPoolFn.addEnvironment('POOL_ACTIVITY_TABLE_NAME', poolActivityTable.tableName);
+poolActivityTable.grantReadData(creatorPoolFn);     // the v2 audit recounts ratings, comments and shares (read only)
 listenRecordMonthTable.grantReadData(creatorPoolFn);      // the audit scans the raw listening rows (read only)
 storyTable.grantReadData(creatorPoolFn);
 payeeTable.grantReadData(creatorPoolFn);
@@ -664,6 +691,7 @@ const cleanupTargets: { model: string; index: string }[] = [
   { model: 'ListenMonth',         index: 'byUserId' },
   { model: 'CarListenState',      index: 'byUserId' },
   { model: 'CommentReport',       index: 'byUserAndComment' },
+  { model: 'PoolActivityMonth',   index: 'byUserId' },
 ];
 userCleanupFn.addEnvironment('CLEANUP_TARGETS', Stack.of(userCleanupFn).toJsonString(
   cleanupTargets.map(t => ({ table: backend.data.resources.tables[t.model].tableName, index: t.index })),
@@ -768,6 +796,18 @@ reportReminderFn.addToRolePolicy(new iam.PolicyStatement({
   resources: [`${commentFlagTable.tableArn}/index/*`],
 }));
 
+// Scheduled publishing: every 5 minutes puts due ScheduledRelease stories live (specs section 102d).
+const releaseTable = backend.data.resources.tables['ScheduledRelease'];
+const releasePublisherFn = backend.releasePublisher.resources.lambda as lambda.Function;
+releasePublisherFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+releasePublisherFn.addEnvironment('RELEASE_TABLE_NAME', releaseTable.tableName);
+releasePublisherFn.addEnvironment('ALERT_TOPIC_ARN', alertsTopic.topicArn);
+storyTable.grantReadData(releasePublisherFn);
+releaseTable.grantReadData(releasePublisherFn);
+releasePublisherFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:UpdateItem'], resources: [storyTable.tableArn, releaseTable.tableArn] }));
+releasePublisherFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${releaseTable.tableArn}/index/*`] }));   // grantReadData does not cover the table's indexes
+alertsTopic.grantPublish(releasePublisherFn);
+
 const alarmsStack = backend.createStack('Alarms');
 const alarmAction = new SnsAction(alertsTopic);
 const watch = (alarm: cloudwatch.Alarm) => { alarm.addAlarmAction(alarmAction); return alarm; };
@@ -787,6 +827,8 @@ const allFunctions: Record<string, lambda.Function> = {
   listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
   listenReport: listenReportFn,
   poolAggregator: poolAggregatorFn,
+  poolActivity: poolActivityFn,
+  shareLog: shareLogFn,
   creatorPool: creatorPoolFn,
   creatorAdmin: creatorAdminFn,
   creatorPortal: creatorPortalFn,
@@ -800,6 +842,7 @@ const allFunctions: Record<string, lambda.Function> = {
   deleteAccount: backend.deleteAccount.resources.lambda as lambda.Function,
   claimFreePremium: claimPremiumFn,
   freeStory: freeStoryFn,
+  releasePublisher: releasePublisherFn,
 };
 for (const [name, fn] of Object.entries(allFunctions)) {
   watch(new cloudwatch.Alarm(alarmsStack, `${name}Errors`, {
@@ -818,6 +861,7 @@ const scheduled: Array<[string, lambda.Function, Duration, number]> = [
   ['tagInsights', allFunctions.tagInsights, Duration.hours(6), 1],             // runs every 3h
   ['dataHealth', allFunctions.dataHealth, Duration.days(1), 2],                // runs daily
   ['reportReminder', allFunctions.reportReminder, Duration.hours(12), 1],      // runs every 6h
+  ['releasePublisher', allFunctions.releasePublisher, Duration.minutes(30), 1], // runs every 5 minutes
 ];
 for (const [name, fn, period, periods] of scheduled) {
   watch(new cloudwatch.Alarm(alarmsStack, `${name}Missed`, {

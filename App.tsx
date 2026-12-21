@@ -109,10 +109,7 @@ function App() {
                                 <AppShell>
                                     <Navigation colorScheme="dark" />
                                 </AppShell>
-                                <StatusBar
-                                    style="light"
-                                    backgroundColor="#000000"
-                                />
+                                <StatusBar style="light" />
                             </PlayerProvider>
                         </PlayerUIProvider>
                     </AppProvider>

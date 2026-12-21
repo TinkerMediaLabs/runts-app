@@ -76,13 +76,18 @@ export async function readStatements(payeeId: string): Promise<StatementRow[]> {
 }
 
 export async function readLines(pairs: Array<{ month: string; storyId: string }>): Promise<LineRow[]> {
-  const rows = await batchGet(T.line, pairs.map(p => `${p.month}#${p.storyId}`), '#m, storyId, qualified, amountCents, audioBy', { '#m': 'month' });
-  return rows.map(u => ({ month: u.month, storyId: u.storyId, qualified: u.qualified, amountCents: u.amountCents, audioBy: u.audioBy ?? null }));
+  const rows = await batchGet(T.line, pairs.map(p => `${p.month}#${p.storyId}`), '#m, storyId, qualified, amountCents, audioBy, band, listeners, ratingsN, ratingsSum, commenters, sharers, pointsMicro, newStoryCents, bonusCents, bonusPlace, listeningCents', { '#m': 'month' });
+  return rows.map(u => ({ month: u.month, storyId: u.storyId, qualified: u.qualified, amountCents: u.amountCents, audioBy: u.audioBy ?? null,
+    band: u.band ?? null, listeners: u.listeners, ratingsN: u.ratingsN, ratingsSum: u.ratingsSum, commenters: u.commenters, sharers: u.sharers, pointsMicro: u.pointsMicro,
+    newStoryCents: u.newStoryCents, bonusCents: u.bonusCents, bonusPlace: u.bonusPlace, listeningCents: u.listeningCents }));
 }
 
-export async function readTitles(storyIds: string[]): Promise<Record<string, string>> {
-  const rows = await batchGet(T.story, storyIds, 'id, title');
-  return Object.fromEntries(rows.map(u => [u.id, u.title ?? 'A story']));
+export async function readTitles(storyIds: string[]): Promise<{ titles: Record<string, string>; goLive: Record<string, string | null> }> {
+  const rows = await batchGet(T.story, storyIds, 'id, title, liveAt, publishedAt');
+  return {
+    titles: Object.fromEntries(rows.map(u => [u.id, u.title ?? 'A story'])),
+    goLive: Object.fromEntries(rows.map(u => [u.id, u.liveAt || u.publishedAt || null])),
+  };
 }
 
 export async function payeeStoryIds(payeeId: string, max = 400): Promise<string[]> {
@@ -100,8 +105,12 @@ export async function payeeStoryIds(payeeId: string, max = 400): Promise<string[
 }
 
 export async function readCurrent(storyIds: string[], month: string): Promise<CurrentRow[]> {
-  const rows = await batchGet(T.poolMonth, storyIds.map(id => `${id}#${month}`), 'storyId, qualified, seconds');
-  return rows.map(u => ({ storyId: u.storyId, qualified: Number(u.qualified ?? 0), seconds: Number(u.seconds ?? 0) }));
+  const rows = await batchGet(T.poolMonth, storyIds.map(id => `${id}#${month}`), 'storyId, qualified, seconds, listeners, listenersWin, ratingsN, ratingsSum, ratingsSumWin, commenters, commentersWin, sharers, sharersWin');
+  return rows.map(u => ({
+    storyId: u.storyId, qualified: Number(u.qualified ?? 0), seconds: Number(u.seconds ?? 0), listeners: Number(u.listeners ?? 0), listenersWin: Number(u.listenersWin ?? 0),
+    ratingsN: Number(u.ratingsN ?? 0), ratingsSum: Number(u.ratingsSum ?? 0), ratingsSumWin: Number(u.ratingsSumWin ?? 0),
+    commenters: Number(u.commenters ?? 0), commentersWin: Number(u.commentersWin ?? 0), sharers: Number(u.sharers ?? 0), sharersWin: Number(u.sharersWin ?? 0),
+  }));
 }
 
 // The payments recorded for this payee, by the payee's own index (a creator has at most one per month).

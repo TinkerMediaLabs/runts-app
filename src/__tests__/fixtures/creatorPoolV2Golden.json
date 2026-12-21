@@ -1,0 +1,676 @@
+{
+ "stories": [
+  {
+   "storyId": "s01",
+   "payeeId": "a1",
+   "durationSeconds": 840,
+   "liveAt": "2026-11-01T01:00:00.000Z",
+   "month": {
+    "listeners": 420,
+    "listenersWin": 210,
+    "ratingsN": 150,
+    "ratingsSum": 1260,
+    "ratingsNWin": 75,
+    "ratingsSumWin": 630,
+    "commenters": 18,
+    "commentersWin": 9,
+    "sharers": 36,
+    "sharersWin": 18
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 300,
+    "ratingsN": 100,
+    "ratingsSum": 840,
+    "commenters": 12,
+    "sharers": 24
+   }
+  },
+  {
+   "storyId": "s02",
+   "payeeId": "a1",
+   "durationSeconds": 1920,
+   "liveAt": "2026-11-02T01:00:00.000Z",
+   "month": {
+    "listeners": 260,
+    "listenersWin": 260,
+    "ratingsN": 80,
+    "ratingsSum": 600,
+    "ratingsNWin": 80,
+    "ratingsSumWin": 600,
+    "commenters": 10,
+    "commentersWin": 10,
+    "sharers": 20,
+    "sharersWin": 20
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 260,
+    "ratingsN": 80,
+    "ratingsSum": 600,
+    "commenters": 10,
+    "sharers": 20
+   }
+  },
+  {
+   "storyId": "s03",
+   "payeeId": "a1",
+   "durationSeconds": 4200,
+   "liveAt": "2026-11-03T01:00:00.000Z",
+   "month": {
+    "listeners": 90,
+    "listenersWin": 0,
+    "ratingsN": 30,
+    "ratingsSum": 240,
+    "ratingsNWin": 0,
+    "ratingsSumWin": 0,
+    "commenters": 4,
+    "commentersWin": 0,
+    "sharers": 8,
+    "sharersWin": 0
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 30,
+    "ratingsN": 12,
+    "ratingsSum": 96,
+    "commenters": 2,
+    "sharers": 4
+   }
+  },
+  {
+   "storyId": "s04",
+   "payeeId": "a2",
+   "durationSeconds": 1080,
+   "liveAt": "2026-11-04T01:00:00.000Z",
+   "month": {
+    "listeners": 380,
+    "listenersWin": 190,
+    "ratingsN": 120,
+    "ratingsSum": 1000,
+    "ratingsNWin": 60,
+    "ratingsSumWin": 500,
+    "commenters": 22,
+    "commentersWin": 11,
+    "sharers": 40,
+    "sharersWin": 20
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 260,
+    "ratingsN": 90,
+    "ratingsSum": 740,
+    "commenters": 14,
+    "sharers": 26
+   }
+  },
+  {
+   "storyId": "s05",
+   "payeeId": "a2",
+   "durationSeconds": 2700,
+   "liveAt": "2026-11-05T01:00:00.000Z",
+   "month": {
+    "listeners": 200,
+    "listenersWin": 0,
+    "ratingsN": 60,
+    "ratingsSum": 480,
+    "ratingsNWin": 0,
+    "ratingsSumWin": 0,
+    "commenters": 6,
+    "commentersWin": 0,
+    "sharers": 10,
+    "sharersWin": 0
+   },
+   "window": {
+    "endsThisMonth": false,
+    "listeners": 0,
+    "ratingsN": 0,
+    "ratingsSum": 0,
+    "commenters": 0,
+    "sharers": 0
+   }
+  },
+  {
+   "storyId": "s06",
+   "payeeId": "a3",
+   "durationSeconds": 720,
+   "liveAt": "2026-11-06T01:00:00.000Z",
+   "month": {
+    "listeners": 150,
+    "listenersWin": 150,
+    "ratingsN": 40,
+    "ratingsSum": 360,
+    "ratingsNWin": 40,
+    "ratingsSumWin": 360,
+    "commenters": 8,
+    "commentersWin": 8,
+    "sharers": 12,
+    "sharersWin": 12
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 150,
+    "ratingsN": 40,
+    "ratingsSum": 360,
+    "commenters": 8,
+    "sharers": 12
+   }
+  },
+  {
+   "storyId": "s07",
+   "payeeId": "a3",
+   "durationSeconds": 5280,
+   "liveAt": "2026-11-07T01:00:00.000Z",
+   "month": {
+    "listeners": 60,
+    "listenersWin": 30,
+    "ratingsN": 20,
+    "ratingsSum": 140,
+    "ratingsNWin": 10,
+    "ratingsSumWin": 70,
+    "commenters": 2,
+    "commentersWin": 1,
+    "sharers": 4,
+    "sharersWin": 2
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 50,
+    "ratingsN": 16,
+    "ratingsSum": 110,
+    "commenters": 2,
+    "sharers": 4
+   }
+  },
+  {
+   "storyId": "s08",
+   "payeeId": "a4",
+   "durationSeconds": 1500,
+   "liveAt": "2026-11-08T01:00:00.000Z",
+   "month": {
+    "listeners": 30,
+    "listenersWin": 0,
+    "ratingsN": 8,
+    "ratingsSum": 40,
+    "ratingsNWin": 0,
+    "ratingsSumWin": 0,
+    "commenters": 0,
+    "commentersWin": 0,
+    "sharers": 2,
+    "sharersWin": 0
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 30,
+    "ratingsN": 8,
+    "ratingsSum": 40,
+    "commenters": 0,
+    "sharers": 2
+   }
+  },
+  {
+   "storyId": "s09",
+   "payeeId": "a4",
+   "durationSeconds": 3600,
+   "liveAt": "2026-11-09T01:00:00.000Z",
+   "month": {
+    "listeners": 500,
+    "listenersWin": 0,
+    "ratingsN": 200,
+    "ratingsSum": 1700,
+    "ratingsNWin": 0,
+    "ratingsSumWin": 0,
+    "commenters": 40,
+    "commentersWin": 0,
+    "sharers": 60,
+    "sharersWin": 0
+   },
+   "window": {
+    "endsThisMonth": false,
+    "listeners": 0,
+    "ratingsN": 0,
+    "ratingsSum": 0,
+    "commenters": 0,
+    "sharers": 0
+   }
+  },
+  {
+   "storyId": "s10",
+   "payeeId": "a5",
+   "durationSeconds": 1140,
+   "liveAt": "2026-11-10T01:00:00.000Z",
+   "month": {
+    "listeners": 45,
+    "listenersWin": 0,
+    "ratingsN": 12,
+    "ratingsSum": 100,
+    "ratingsNWin": 0,
+    "ratingsSumWin": 0,
+    "commenters": 2,
+    "commentersWin": 0,
+    "sharers": 2,
+    "sharersWin": 0
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 12,
+    "ratingsN": 3,
+    "ratingsSum": 24,
+    "commenters": 0,
+    "sharers": 0
+   }
+  },
+  {
+   "storyId": "s11",
+   "payeeId": "a5",
+   "durationSeconds": 2880,
+   "liveAt": "2026-11-11T01:00:00.000Z",
+   "month": {
+    "listeners": 210,
+    "listenersWin": 105,
+    "ratingsN": 70,
+    "ratingsSum": 560,
+    "ratingsNWin": 35,
+    "ratingsSumWin": 280,
+    "commenters": 12,
+    "commentersWin": 6,
+    "sharers": 24,
+    "sharersWin": 12
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 180,
+    "ratingsN": 60,
+    "ratingsSum": 480,
+    "commenters": 10,
+    "sharers": 20
+   }
+  },
+  {
+   "storyId": "s12",
+   "payeeId": "a6",
+   "durationSeconds": 960,
+   "liveAt": "2026-11-12T01:00:00.000Z",
+   "month": {
+    "listeners": 330,
+    "listenersWin": 330,
+    "ratingsN": 110,
+    "ratingsSum": 900,
+    "ratingsNWin": 110,
+    "ratingsSumWin": 900,
+    "commenters": 16,
+    "commentersWin": 16,
+    "sharers": 30,
+    "sharersWin": 30
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 330,
+    "ratingsN": 110,
+    "ratingsSum": 900,
+    "commenters": 16,
+    "sharers": 30
+   }
+  },
+  {
+   "storyId": "s13",
+   "payeeId": "a6",
+   "durationSeconds": 5100,
+   "liveAt": "2026-11-13T01:00:00.000Z",
+   "month": {
+    "listeners": 140,
+    "listenersWin": 70,
+    "ratingsN": 44,
+    "ratingsSum": 380,
+    "ratingsNWin": 22,
+    "ratingsSumWin": 190,
+    "commenters": 6,
+    "commentersWin": 3,
+    "sharers": 12,
+    "sharersWin": 6
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 120,
+    "ratingsN": 40,
+    "ratingsSum": 350,
+    "commenters": 6,
+    "sharers": 10
+   }
+  },
+  {
+   "storyId": "s14",
+   "payeeId": null,
+   "durationSeconds": 1320,
+   "liveAt": "2026-11-14T01:00:00.000Z",
+   "month": {
+    "listeners": 600,
+    "listenersWin": 300,
+    "ratingsN": 250,
+    "ratingsSum": 2100,
+    "ratingsNWin": 125,
+    "ratingsSumWin": 1050,
+    "commenters": 60,
+    "commentersWin": 30,
+    "sharers": 80,
+    "sharersWin": 40
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 500,
+    "ratingsN": 200,
+    "ratingsSum": 1700,
+    "commenters": 50,
+    "sharers": 70
+   }
+  },
+  {
+   "storyId": "s15",
+   "payeeId": null,
+   "durationSeconds": 3300,
+   "liveAt": "2026-11-15T01:00:00.000Z",
+   "month": {
+    "listeners": 410,
+    "listenersWin": 0,
+    "ratingsN": 100,
+    "ratingsSum": 880,
+    "ratingsNWin": 0,
+    "ratingsSumWin": 0,
+    "commenters": 20,
+    "commentersWin": 0,
+    "sharers": 30,
+    "sharersWin": 0
+   },
+   "window": {
+    "endsThisMonth": false,
+    "listeners": 0,
+    "ratingsN": 0,
+    "ratingsSum": 0,
+    "commenters": 0,
+    "sharers": 0
+   }
+  },
+  {
+   "storyId": "s16",
+   "payeeId": "a7",
+   "durationSeconds": 600,
+   "liveAt": "2026-11-16T01:00:00.000Z",
+   "month": {
+    "listeners": 280,
+    "listenersWin": 140,
+    "ratingsN": 90,
+    "ratingsSum": 700,
+    "ratingsNWin": 45,
+    "ratingsSumWin": 350,
+    "commenters": 12,
+    "commentersWin": 6,
+    "sharers": 18,
+    "sharersWin": 9
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 200,
+    "ratingsN": 70,
+    "ratingsSum": 560,
+    "commenters": 8,
+    "sharers": 12
+   }
+  },
+  {
+   "storyId": "s17",
+   "payeeId": "a7",
+   "durationSeconds": 660,
+   "liveAt": "2026-11-17T01:00:00.000Z",
+   "month": {
+    "listeners": 276,
+    "listenersWin": 138,
+    "ratingsN": 88,
+    "ratingsSum": 700,
+    "ratingsNWin": 44,
+    "ratingsSumWin": 350,
+    "commenters": 12,
+    "commentersWin": 6,
+    "sharers": 18,
+    "sharersWin": 9
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 210,
+    "ratingsN": 70,
+    "ratingsSum": 540,
+    "commenters": 8,
+    "sharers": 12
+   }
+  },
+  {
+   "storyId": "s18",
+   "payeeId": "a8",
+   "durationSeconds": 780,
+   "liveAt": "2026-11-18T01:00:00.000Z",
+   "month": {
+    "listeners": 270,
+    "listenersWin": 135,
+    "ratingsN": 86,
+    "ratingsSum": 680,
+    "ratingsNWin": 43,
+    "ratingsSumWin": 340,
+    "commenters": 12,
+    "commentersWin": 6,
+    "sharers": 20,
+    "sharersWin": 10
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 205,
+    "ratingsN": 68,
+    "ratingsSum": 540,
+    "commenters": 8,
+    "sharers": 14
+   }
+  },
+  {
+   "storyId": "s19",
+   "payeeId": "a9",
+   "durationSeconds": 540,
+   "liveAt": "2026-11-19T01:00:00.000Z",
+   "month": {
+    "listeners": 266,
+    "listenersWin": 133,
+    "ratingsN": 84,
+    "ratingsSum": 690,
+    "ratingsNWin": 42,
+    "ratingsSumWin": 345,
+    "commenters": 12,
+    "commentersWin": 6,
+    "sharers": 20,
+    "sharersWin": 10
+   },
+   "window": {
+    "endsThisMonth": true,
+    "listeners": 200,
+    "ratingsN": 66,
+    "ratingsSum": 520,
+    "commenters": 8,
+    "sharers": 14
+   }
+  }
+ ],
+ "expected": {
+  "s01": {
+   "listening": 342.2919,
+   "newStory": 46.1538,
+   "bonus": 116.7612,
+   "total": 505.207,
+   "band": "Short",
+   "rank": 2,
+   "elig": 1
+  },
+  "s02": {
+   "listening": 319.3617,
+   "newStory": 46.1538,
+   "bonus": 142.1583,
+   "total": 507.6738,
+   "band": "Medium",
+   "rank": 1,
+   "elig": 1
+  },
+  "s03": {
+   "listening": 81.5657,
+   "newStory": 0,
+   "bonus": 67.9438,
+   "total": 149.5095,
+   "band": "Long",
+   "rank": 2,
+   "elig": 1
+  },
+  "s04": {
+   "listening": 309.2037,
+   "newStory": 46.1538,
+   "bonus": 77.8408,
+   "total": 433.1983,
+   "band": "Short",
+   "rank": 3,
+   "elig": 1
+  },
+  "s05": {
+   "listening": 160.5933,
+   "newStory": 0,
+   "bonus": 0,
+   "total": 160.5933,
+   "band": "Medium",
+   "rank": null,
+   "elig": 0
+  },
+  "s06": {
+   "listening": 141.0243,
+   "newStory": 46.1538,
+   "bonus": 0,
+   "total": 187.1781,
+   "band": "Short",
+   "rank": 8,
+   "elig": 1
+  },
+  "s07": {
+   "listening": 64.7347,
+   "newStory": 46.1538,
+   "bonus": 0,
+   "total": 110.8886,
+   "band": "Long",
+   "rank": null,
+   "elig": 0
+  },
+  "s08": {
+   "listening": 21.8991,
+   "newStory": 0,
+   "bonus": 0,
+   "total": 21.8991,
+   "band": "Medium",
+   "rank": null,
+   "elig": 0
+  },
+  "s09": {
+   "listening": 498.4573,
+   "newStory": 0,
+   "bonus": 0,
+   "total": 498.4573,
+   "band": "Long",
+   "rank": null,
+   "elig": 0
+  },
+  "s10": {
+   "listening": 26.927,
+   "newStory": 46.1538,
+   "bonus": 0,
+   "total": 73.0808,
+   "band": "Short",
+   "rank": null,
+   "elig": 0
+  },
+  "s11": {
+   "listening": 229.6363,
+   "newStory": 46.1538,
+   "bonus": 85.295,
+   "total": 361.0851,
+   "band": "Medium",
+   "rank": 2,
+   "elig": 1
+  },
+  "s12": {
+   "listening": 319.016,
+   "newStory": 46.1538,
+   "bonus": 194.602,
+   "total": 559.7719,
+   "band": "Short",
+   "rank": 1,
+   "elig": 1
+  },
+  "s13": {
+   "listening": 158.6001,
+   "newStory": 46.1538,
+   "bonus": 113.2396,
+   "total": 317.9935,
+   "band": "Long",
+   "rank": 1,
+   "elig": 1
+  },
+  "s14": {
+   "listening": 722.3657,
+   "newStory": 0,
+   "bonus": 0,
+   "total": 722.3657,
+   "band": "Medium",
+   "rank": null,
+   "elig": 0
+  },
+  "s15": {
+   "listening": 354.7462,
+   "newStory": 0,
+   "bonus": 0,
+   "total": 354.7462,
+   "band": "Long",
+   "rank": null,
+   "elig": 0
+  },
+  "s16": {
+   "listening": 216.7849,
+   "newStory": 46.1538,
+   "bonus": 0,
+   "total": 262.9387,
+   "band": "Short",
+   "rank": 6,
+   "elig": 1
+  },
+  "s17": {
+   "listening": 214.5029,
+   "newStory": 46.1538,
+   "bonus": 0,
+   "total": 260.6568,
+   "band": "Short",
+   "rank": 4,
+   "elig": 1
+  },
+  "s18": {
+   "listening": 211.08,
+   "newStory": 46.1538,
+   "bonus": 0,
+   "total": 257.2338,
+   "band": "Short",
+   "rank": 5,
+   "elig": 1
+  },
+  "s19": {
+   "listening": 209.3685,
+   "newStory": 46.1538,
+   "bonus": 0,
+   "total": 255.5224,
+   "band": "Short",
+   "rank": 7,
+   "elig": 1
+  }
+ },
+ "bands": [
+  0.432448988553529,
+  0.315907374337656,
+  0.251643637108815
+ ]
+}

@@ -81,7 +81,7 @@ const { data: tagMap = {} } = useTagNames(allAuthorTagIds);
           ListFooterComponent={
             isFetchingNextPage ? (
               <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.empty}>
@@ -119,7 +119,7 @@ function NarratorsTab() {
       onEndReachedThreshold={0.4}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
-      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} /> : null}
+      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} /> : undefined}
       ListEmptyComponent={
         <View style={styles.empty}>
           <Icon name="microphone" size={36} color={colors.textSecondary} />
