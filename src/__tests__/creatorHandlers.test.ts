@@ -110,7 +110,7 @@ describe('creatorPortal', () => {
     P.readStatements.mockResolvedValue([{ month: '2026-11', earnedCents: 500, payableCents: 500, carriedOutCents: 0, status: 'payable', storyIds: ['s1'] }, { month: '2026-12', earnedCents: 9, storyIds: ['s1'] }]);
     P.payeeStoryIds.mockResolvedValue(['s1']);
     P.readLines.mockResolvedValue([{ month: '2026-11', storyId: 's1', qualified: 2, amountCents: 500 }]);
-    P.readTitles.mockResolvedValue({ s1: 'First' });
+    P.readTitles.mockResolvedValue({ titles: { s1: 'First' }, goLive: { s1: '2026-11-01T00:00:00.000Z' } });
     P.readCurrent.mockResolvedValue([{ storyId: 's1', qualified: 1, seconds: 400 }]);
     P.readPayouts.mockResolvedValue([]);
   });

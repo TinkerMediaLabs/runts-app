@@ -66,9 +66,9 @@ describe('buildPortal', () => {
   it('this month so far: every story of the payee, listens and minutes, no money', () => {
     const out = buildPortal(base({ currentStoryIds: ['s1', 's2'], current: [{ storyId: 's2', qualified: 4, seconds: 725 }] }));
     expect(out.current.month).toBe('2026-12');
-    expect(out.current.stories).toEqual([
+    expect(out.current.stories).toMatchObject([
       { storyId: 's2', title: 'Second', qualifiedSoFar: 4, minutesSoFar: 12 },
-      { storyId: 's1', title: 'First', qualifiedSoFar: 0, minutesSoFar: 0 },
+      { storyId: 's1', title: 'First', qualifiedSoFar: 0, minutesSoFar: 0, pointsSoFar: 0, liveAt: null, firstWindowEnds: null, inFirstWindow: false },
     ]);
     expect(JSON.stringify(out.current)).not.toMatch(/cents/i);
   });
@@ -85,5 +85,41 @@ describe('buildPortal', () => {
   it('contains nothing that identifies a listener or another payee', () => {
     const text = JSON.stringify(buildPortal(base({ lines: [{ month: '2026-11', storyId: 's1', qualified: 1, amountCents: 1 }] })));
     expect(text).not.toMatch(/userId|email|payeeId|owner/);
+  });
+});
+
+describe('buildPortal, formula 2', () => {
+  const v2line = { month: '2026-11', storyId: 's1', amountCents: 5000, band: 'Medium', listeners: 12, ratingsN: 4, ratingsSum: 30, commenters: 2, sharers: 1, pointsMicro: 14_800_000, newStoryCents: 1000, bonusCents: 1500, bonusPlace: 2, listeningCents: 2500 };
+  it('shows how a story earned: band, points, counts and each layer', () => {
+    const out = buildPortal(base({ approvedMonths: new Set(['2026-11']), statements: [st('2026-11')], lines: [v2line] }));
+    expect(out.months[0].stories[0].detail).toEqual({
+      band: 'Medium', points: 14.8, listeners: 12, ratingsN: 4, ratingAvg: 7.5, commenters: 2, sharers: 1,
+      newStoryCents: 1000, bonusCents: 1500, bonusPlace: 2, listeningCents: 2500,
+    });
+  });
+  it('lines of earlier (formula 1) months have no detail', () => {
+    const out = buildPortal(base({ approvedMonths: new Set(['2026-11']), statements: [st('2026-11')], lines: [{ month: '2026-11', storyId: 's1', qualified: 3, amountCents: 300 }] }));
+    expect(out.months[0].stories[0].detail).toBeNull();
+  });
+  it('shows no listener detail anywhere: only counts for the creator\'s own stories', () => {
+    const text = JSON.stringify(buildPortal(base({ approvedMonths: new Set(['2026-11']), statements: [st('2026-11')], lines: [v2line] })));
+    expect(text).not.toMatch(/userId|commentIds|email/i);
+  });
+  it('this month so far: points (with the first-28-days bonus), counts, go-live and the end of the first 28 days', () => {
+    const out = buildPortal(base({
+      currentStoryIds: ['s1', 's2'], titles: { s1: 'First', s2: 'Second' },
+      goLive: { s1: '2026-12-10T01:00:00.000Z', s2: '2026-01-01T00:00:00.000Z' }, nowMs: Date.parse('2026-12-21T12:00:00Z'),
+      current: [
+        { storyId: 's1', qualified: 5, seconds: 1800, listeners: 5, listenersWin: 5, ratingsN: 2, ratingsSum: 16, ratingsSumWin: 16, commenters: 1, commentersWin: 1, sharers: 0, sharersWin: 0 },
+        { storyId: 's2', qualified: 2, seconds: 600, listeners: 2, listenersWin: 0, ratingsN: 0, ratingsSum: 0, ratingsSumWin: 0, commenters: 0, commentersWin: 0, sharers: 1, sharersWin: 0 },
+      ],
+    }));
+    const first = out.current.stories.find(s => s.storyId === 's1')!;
+    expect(first.pointsSoFar).toBe(11.4);                       // (5 + 1.6 + 1) x 1.5
+    expect(first).toMatchObject({ listeners: 5, ratingsN: 2, ratingAvg: 8, commenters: 1, inFirstWindow: true });
+    expect(first.firstWindowEnds).toBe('2027-01-07');
+    const old = out.current.stories.find(s => s.storyId === 's2')!;
+    expect(old.pointsSoFar).toBe(3);
+    expect(old.inFirstWindow).toBe(false);
   });
 });

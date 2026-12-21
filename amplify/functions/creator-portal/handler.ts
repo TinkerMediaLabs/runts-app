@@ -21,7 +21,7 @@ export const handler = async (event: any): Promise<string> => {
   const shown = statements.filter(s => approved.has(s.month)).sort((x, y) => (x.month < y.month ? 1 : -1)).slice(0, MAX_MONTHS);
   const pairs = shown.flatMap(s => (s.storyIds ?? []).slice(0, MAX_STORIES_PER_MONTH).map(storyId => ({ month: s.month, storyId })));
   const allStoryIds = [...new Set([...pairs.map(p => p.storyId), ...currentStoryIds])];
-  const [lines, titles, current] = await Promise.all([readLines(pairs), readTitles(allStoryIds), readCurrent(currentStoryIds, currentMonth)]);
+  const [lines, info, current] = await Promise.all([readLines(pairs), readTitles(allStoryIds), readCurrent(currentStoryIds, currentMonth)]);
 
-  return JSON.stringify(buildPortal({ payee, approvedMonths: approved, statements, lines, titles, currentMonth, current, currentStoryIds, payouts }));
+  return JSON.stringify(buildPortal({ payee, approvedMonths: approved, statements, lines, titles: info.titles, goLive: info.goLive, nowMs: now, currentMonth, current, currentStoryIds, payouts }));
 };
