@@ -1,8 +1,9 @@
 import { computePool, DEFAULT_POOL_BP, isClosedMonth, runOrderError } from './core';
 import { computePoolV2, validateV2, type ParamsV2, type RunResultV2 } from './core2';
 import { buildStoryInputsV2, previousMonth } from './inputs2';
-import { approveRun, readCarriedOut, readPayeeContact, readPayeeContacts, readPayout, readPayouts, readStatement, readStatementsOfMonths, voidPayoutRow, writePayout, readMonthTotals, readPayees, readPoolMonthRows, readPoolMonthCounters, readStoryFactsV2, replaceRunV2, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
+import { approveRun, readCarriedOut, readPayeeContact, readPayeeContacts, readPayout, readPayouts, readStatement, readStatementsOfMonths, voidPayoutRow, writePayout, readMonthTotals, readPayees, readPoolMonthRows, readPoolMonthCounters, readActivityMonth, readStoryFactsV2, replaceRunV2, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
 import { compareTotals, foldRawItems, type StoryTotals } from './audit';
+import { compareCounters, foldActivity, foldListenerRows } from './audit2';
 import { isMonth, isPayeeId, planOwed, planPayment, planVoid, yearlyTotals } from './payout';
 
 // Admin-only. action 'run': calculate the draft for a CLOSED month from the net subscription revenue (whole cents) that the admin
@@ -46,18 +47,26 @@ export const handler = async (event: any): Promise<string> => {
   if (action === 'audit') {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Use a month like 2026-11.');
     const deadline = now + AUDIT_BUDGET_MS;
+    const activity = await readActivityMonth(month, deadline);
+    const wanted = new Set(activity.map(a => a.id as string));
     const durations = new Map<string, number | null>();
     const recomputed = new Map<string, StoryTotals>();
-    let rowsScanned = 0;
+    const listeners = new Map<string, number>();
+    const qualifiedIds = new Set<string>();
+    let rowsScanned = 0, listenerRowsQualified = 0;
     await scanListenMonth(month, deadline, async (items) => {
       const missing = [...new Set(items.map(i => i.storyId as string).filter(id => typeof id === 'string' && !durations.has(id)))];
       for (const id of missing) durations.set(id, null);            // claim first, so parallel segments do not fetch the same story twice
       if (missing.length) { const found = await readStoryDurations(missing); for (const id of missing) durations.set(id, found[id] ?? null); }
       rowsScanned += foldRawItems(recomputed, items, month, id => durations.get(id));
+      listenerRowsQualified += foldListenerRows(listeners, qualifiedIds, wanted, items, month, id => durations.get(id));
     });
     const stored = new Map<string, StoryTotals>();
     for (const r of await readPoolMonthRows(month)) stored.set(r.storyId, { qualified: r.qualified, seconds: r.seconds });
-    return JSON.stringify({ ...compareTotals(month, recomputed, stored, rowsScanned), monthClosed: isClosedMonth(month, now) });
+    const facts = await readStoryFactsV2([...new Set(activity.map(a => a.storyId as string))]);
+    const { byStory, drift } = foldActivity(activity, qualifiedIds, id => facts[id]);
+    const v2 = compareCounters(listeners, byStory, await readPoolMonthCounters(month), { activityRows: activity.length, listenerRowsQualified, drift });
+    return JSON.stringify({ ...compareTotals(month, recomputed, stored, rowsScanned), monthClosed: isClosedMonth(month, now), v2 });
   }
 
   // Payouts (specs section 89). The app never moves money: an admin pays outside, then records it here.

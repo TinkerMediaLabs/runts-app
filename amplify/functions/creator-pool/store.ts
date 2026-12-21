@@ -16,6 +16,7 @@ const T = {
   line: process.env.LINE_TABLE_NAME!,
   statement: process.env.STATEMENT_TABLE_NAME!,
   payout: process.env.PAYOUT_TABLE_NAME!,
+  activity: process.env.POOL_ACTIVITY_TABLE_NAME!,
 };
 const chunks = <X>(xs: X[], n: number): X[][] => { const o: X[][] = []; for (let i = 0; i < xs.length; i += n) o.push(xs.slice(i, i + n)); return o; };
 
@@ -190,7 +191,7 @@ export async function scanListenMonth(month: string, deadline: number, onItems: 
       const res = await dynamo.send(new ScanCommand({
         TableName: T.listen, Segment: segment, TotalSegments: AUDIT_SEGMENTS, ExclusiveStartKey: key,
         FilterExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
-        ProjectionExpression: 'storyId, #m, sittings, totalSeconds',
+        ProjectionExpression: 'id, storyId, #m, sittings, totalSeconds',
       }));
       await onItems((res.Items ?? []).map(i => unmarshall(i)));
       key = res.LastEvaluatedKey;
@@ -363,4 +364,23 @@ export async function replaceRunV2(meta: RunMetaV2, r: RunResultV2): Promise<voi
     UpdateExpression: 'SET #s = :d, updatedAt = :t', ExpressionAttributeNames: { '#s': 'status' },
     ExpressionAttributeValues: { ':d': { S: 'draft' }, ':t': { S: now } },
   }));
+}
+
+// Every person's activity row for the month (rating, comment ids, share and the ledger of what was counted). Read by a filtered scan:
+// the table is small (one row per person who rated, commented or shared) and this only runs for the audit.
+export async function readActivityMonth(month: string, deadline: number): Promise<any[]> {
+  const out: any[] = [];
+  let key: any;
+  do {
+    if (Date.now() > deadline) throw new Error('The activity table is too large to check on demand now. Use a table export for this month instead.');
+    const res = await dynamo.send(new ScanCommand({
+      TableName: T.activity, ExclusiveStartKey: key, FilterExpression: '#m = :m', ExpressionAttributeNames: { '#m': 'month' }, ExpressionAttributeValues: { ':m': { S: month } },
+    }));
+    for (const i of res.Items ?? []) {
+      const u: any = unmarshall(i);
+      out.push({ id: u.id, storyId: u.storyId, rating: u.rating ?? null, ratedAt: u.ratedAt, commentIds: u.commentIds ? [...u.commentIds] : [], commentedAt: u.commentedAt, shared: u.shared ?? null, sharedAt: u.sharedAt, counted: u.counted ?? null });
+    }
+    key = res.LastEvaluatedKey;
+  } while (key);
+  return out;
 }

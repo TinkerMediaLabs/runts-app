@@ -562,6 +562,8 @@ creatorPoolFn.addEnvironment('LINE_TABLE_NAME', poolLineTable.tableName);
 creatorPoolFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
 creatorPoolFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
 poolMonthTable.grantReadData(creatorPoolFn);
+creatorPoolFn.addEnvironment('POOL_ACTIVITY_TABLE_NAME', poolActivityTable.tableName);
+poolActivityTable.grantReadData(creatorPoolFn);     // the v2 audit recounts ratings, comments and shares (read only)
 listenRecordMonthTable.grantReadData(creatorPoolFn);      // the audit scans the raw listening rows (read only)
 storyTable.grantReadData(creatorPoolFn);
 payeeTable.grantReadData(creatorPoolFn);
