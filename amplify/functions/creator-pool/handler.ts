@@ -1,5 +1,5 @@
 import { computePool, DEFAULT_POOL_BP, isClosedMonth, runOrderError } from './core';
-import { computePoolV2, validateV2, type ParamsV2 } from './core2';
+import { computePoolV2, validateV2, type ParamsV2, type RunResultV2 } from './core2';
 import { buildStoryInputsV2, previousMonth } from './inputs2';
 import { approveRun, readCarriedOut, readPayeeContact, readPayeeContacts, readPayout, readPayouts, readStatement, readStatementsOfMonths, voidPayoutRow, writePayout, readMonthTotals, readPayees, readPoolMonthRows, readPoolMonthCounters, readStoryFactsV2, replaceRunV2, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
 import { compareTotals, foldRawItems, type StoryTotals } from './audit';
@@ -9,6 +9,22 @@ import { isMonth, isPayeeId, planOwed, planPayment, planVoid, yearlyTotals } fro
 // types in. action 'approve': lock a finished draft. action 'audit': recompute a month's totals from the raw listening rows and compare
 // them with the stored totals (read-only; see audit.ts). Actions 'owed', 'markPaid' and 'voidPayout' record payouts (see payout.ts). Months run in order with none skipped; an approved month never runs again.
 // Nothing is paid by this function: it only produces the numbers to review. See core.ts and specs section 86.
+// Formula 2 for one month: reads this month and the month before, builds the inputs, calculates. Writes nothing.
+async function computeV2(month: string, netRevenueCents: number, args: any, earlier: string | null): Promise<RunResultV2> {
+  let overrides: Partial<ParamsV2> = {};
+  if (args?.paramsJson) { try { overrides = JSON.parse(String(args.paramsJson)); } catch { throw new Error('The settings are not valid JSON.'); } }
+  if (args?.poolBp !== undefined && args?.poolBp !== null) overrides = { ...overrides, poolBp: args.poolBp };
+  const [thisRows, prevRows, payees, carriedIn] = await Promise.all([
+    readPoolMonthCounters(month), readPoolMonthCounters(previousMonth(month)), readPayees(),
+    earlier ? readCarriedOut(earlier) : Promise.resolve({} as Record<string, number>),
+  ]);
+  const facts = await readStoryFactsV2([...new Set([...thisRows, ...prevRows].map(r => r.storyId))]);
+  const input = { netRevenueCents, params: overrides, stories: buildStoryInputsV2(month, thisRows, prevRows, facts), payees, carriedInCents: carriedIn };
+  const bad = validateV2(input);
+  if (bad) throw new Error(bad);
+  return computePoolV2(input);
+}
+const PREVIEW_LINES = 100;
 const AUDIT_BUDGET_MS = 240_000;       // the function times out at 300 s; stop reading well before that
 
 export const handler = async (event: any): Promise<string> => {
@@ -80,6 +96,26 @@ export const handler = async (event: any): Promise<string> => {
     return JSON.stringify({ month: a.month, payeeId: a.payeeId, voided: true });
   }
 
+  // Preview: the same v2 calculation for ANY month (including the one still running), returned and never saved. No order rules apply
+  // and nothing in the run, line or statement tables changes. Months that have not ended give partial numbers.
+  if (action === 'preview') {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Use a month like 2026-12.');
+    const net = event.arguments?.netRevenueCents;
+    if (typeof net !== 'number' || !Number.isSafeInteger(net) || net < 0) throw new Error('Net revenue must be a whole number of cents.');
+    const priorRuns = await readRuns();
+    const prior = priorRuns.filter(r => r.month < month && r.status === 'approved').map(r => r.month).sort().pop() ?? null;
+    const r = await computeV2(month, net, event.arguments, prior);
+    const lines = [...r.lines].sort((a, b) => b.amountCents - a.amountCents || (a.storyId < b.storyId ? -1 : 1));
+    return JSON.stringify({
+      preview: true, month, monthClosed: isClosedMonth(month, now), formula: 2, params: r.params, poolCents: r.poolCents,
+      newStoryPaidCents: r.newStoryPaidCents, bonusPaidCents: r.bonusPaidCents, listeningCents: r.listeningCents,
+      unspentNewCents: r.unspentNewCents, unspentBonusCents: r.unspentBonusCents, runtsKeepsCents: r.runtsKeepsCents,
+      unallocatedCents: r.unallocatedCents, bands: r.bands, stories: r.lines.length, linesShown: Math.min(PREVIEW_LINES, lines.length),
+      lines: lines.slice(0, PREVIEW_LINES), payees: r.statements.length,
+      payable: r.statements.filter(x => x.status === 'payable').length, held: r.statements.filter(x => x.status === 'held').length,
+    });
+  }
+
   if (action !== 'run') throw new Error('Unknown action.');
   if (!isClosedMonth(month, now)) throw new Error(`${month} has not ended yet, or is not a month (use YYYY-MM).`);
   const netRevenueCents = event.arguments?.netRevenueCents;
@@ -94,18 +130,7 @@ export const handler = async (event: any): Promise<string> => {
 
   // Formula v2 (three layers, points). `formula: 1` runs the old calculation (kept so earlier months can be re-run as they were).
   if (Number(event.arguments?.formula ?? 2) !== 1) {
-    let overrides: Partial<ParamsV2> = {};
-    if (event.arguments?.paramsJson) { try { overrides = JSON.parse(String(event.arguments.paramsJson)); } catch { throw new Error('The settings are not valid JSON.'); } }
-    if (event.arguments?.poolBp !== undefined) overrides = { ...overrides, poolBp: event.arguments.poolBp };
-    const [thisRows, prevRows, payees2, carriedIn2] = await Promise.all([
-      readPoolMonthCounters(month), readPoolMonthCounters(previousMonth(month)), readPayees(),
-      earlier ? readCarriedOut(earlier) : Promise.resolve({} as Record<string, number>),
-    ]);
-    const facts = await readStoryFactsV2([...new Set([...thisRows, ...prevRows].map(r => r.storyId))]);
-    const input = { netRevenueCents, params: overrides, stories: buildStoryInputsV2(month, thisRows, prevRows, facts), payees: payees2, carriedInCents: carriedIn2 };
-    const bad = validateV2(input);
-    if (bad) throw new Error(bad);
-    const r2 = computePoolV2(input);
+    const r2 = await computeV2(month, netRevenueCents, event.arguments, earlier);
     await replaceRunV2({ month, netRevenueCents, computedAt: nowIso }, r2);
     return JSON.stringify({
       month, status: 'draft', formula: 2, poolCents: r2.poolCents, newStoryPaidCents: r2.newStoryPaidCents, bonusPaidCents: r2.bonusPaidCents,

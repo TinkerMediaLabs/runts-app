@@ -75,3 +75,46 @@ describe('creatorPool run, formula 2 (the default)', () => {
     expect((s.replaceRunV2.mock.calls[0] as any[])[1].statements[0].carriedInCents).toBe(1500);
   });
 });
+
+describe('creatorPool preview', () => {
+  const preview = (over: any = {}) => ev({ action: 'preview', month: '2026-12', netRevenueCents: 1000000, ...over });
+  it('calculates without saving anything', async () => {
+    const out = JSON.parse(await handler(preview()));
+    expect(out).toMatchObject({ preview: true, month: '2026-12', monthClosed: true, formula: 2, poolCents: 300000, stories: 2 });
+    expect(out.newStoryPaidCents + out.bonusPaidCents + out.listeningCents).toBe(300000);
+    expect(out.lines).toHaveLength(2);
+    expect(s.replaceRunV2).not.toHaveBeenCalled();
+    expect(s.replaceRun).not.toHaveBeenCalled();
+  });
+  it('works for a month that has not ended and ignores the run-order rules', async () => {
+    s.readRuns.mockResolvedValue([{ month: '2026-09', status: 'approved' }, { month: '2026-11', status: 'draft' }]);
+    const out = JSON.parse(await handler(preview({ month: '2027-01' })));
+    expect(out).toMatchObject({ preview: true, month: '2027-01', monthClosed: false });
+    expect(s.replaceRunV2).not.toHaveBeenCalled();
+  });
+  it('carries in only from the latest approved earlier month', async () => {
+    s.readRuns.mockResolvedValue([{ month: '2026-10', status: 'approved' }, { month: '2026-11', status: 'draft' }]);
+    await handler(preview());
+    expect(s.readCarriedOut).toHaveBeenCalledWith('2026-10');
+  });
+  it('uses the settings it is given and refuses bad ones', async () => {
+    const out = JSON.parse(await handler(preview({ poolBp: 2000 })));
+    expect(out.poolCents).toBe(200000);
+    expect(out.params.poolBp).toBe(2000);
+    await expect(handler(preview({ paramsJson: JSON.stringify({ bandFixedBp: [1, 2, 3] }) }))).rejects.toThrow('Band shares');
+  });
+  it('is for admins only and needs a real month and whole cents', async () => {
+    await expect(handler({ identity: { groups: [] }, arguments: { action: 'preview', month: '2026-12', netRevenueCents: 1 } })).rejects.toThrow('Admins only');
+    await expect(handler(preview({ month: 'Dec' }))).rejects.toThrow('Use a month');
+    await expect(handler(preview({ netRevenueCents: 10.5 }))).rejects.toThrow('whole number of cents');
+  });
+  it('shows at most 100 stories but reports how many there are', async () => {
+    const rows = Array.from({ length: 130 }, (_, i) => ({ storyId: `s${String(i).padStart(3, '0')}`, listeners: i + 1 }));
+    s.readPoolMonthCounters.mockImplementation(async (m: string) => (m === '2026-12' ? rows : []));
+    s.readStoryFactsV2.mockResolvedValue({});
+    const out = JSON.parse(await handler(preview()));
+    expect(out.stories).toBe(130);
+    expect(out.lines).toHaveLength(100);
+    expect(out.linesShown).toBe(100);
+  });
+});
