@@ -9,7 +9,8 @@ import { handler } from '../../amplify/functions/creator-pool/handler';
 const s = store as jest.Mocked<typeof store>;
 const admin = { groups: ['admin'], username: 'randy' };
 const ev = (args: any, identity: any = admin) => ({ identity: identity === null ? undefined : identity, arguments: args });
-const run = (over: any = {}) => ev({ action: 'run', month: '2026-11', netRevenueCents: 192300, ...over });
+// These tests cover the original (formula 1) calculation, which stays available for re-running earlier months. Formula 2 is in creatorPoolHandler2.test.ts.
+const run = (over: any = {}) => ev({ action: 'run', month: '2026-11', netRevenueCents: 192300, formula: 1, ...over });
 const ok = { agreementSigned: true, taxOnFile: true, payoutReady: true };
 
 beforeEach(() => {

@@ -1,5 +1,7 @@
 import { computePool, DEFAULT_POOL_BP, isClosedMonth, runOrderError } from './core';
-import { approveRun, readCarriedOut, readPayeeContact, readPayeeContacts, readPayout, readPayouts, readStatement, readStatementsOfMonths, voidPayoutRow, writePayout, readMonthTotals, readPayees, readPoolMonthRows, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
+import { computePoolV2, validateV2, type ParamsV2 } from './core2';
+import { buildStoryInputsV2, previousMonth } from './inputs2';
+import { approveRun, readCarriedOut, readPayeeContact, readPayeeContacts, readPayout, readPayouts, readStatement, readStatementsOfMonths, voidPayoutRow, writePayout, readMonthTotals, readPayees, readPoolMonthRows, readPoolMonthCounters, readStoryFactsV2, replaceRunV2, readRuns, readStoryDurations, readStoryPoolFields, replaceRun, scanListenMonth } from './store';
 import { compareTotals, foldRawItems, type StoryTotals } from './audit';
 import { isMonth, isPayeeId, planOwed, planPayment, planVoid, yearlyTotals } from './payout';
 
@@ -89,6 +91,30 @@ export const handler = async (event: any): Promise<string> => {
   if (orderError) throw new Error(orderError);
 
   const earlier = runs.filter(r => r.month < month).map(r => r.month).sort().pop() ?? null;
+
+  // Formula v2 (three layers, points). `formula: 1` runs the old calculation (kept so earlier months can be re-run as they were).
+  if (Number(event.arguments?.formula ?? 2) !== 1) {
+    let overrides: Partial<ParamsV2> = {};
+    if (event.arguments?.paramsJson) { try { overrides = JSON.parse(String(event.arguments.paramsJson)); } catch { throw new Error('The settings are not valid JSON.'); } }
+    if (event.arguments?.poolBp !== undefined) overrides = { ...overrides, poolBp: event.arguments.poolBp };
+    const [thisRows, prevRows, payees2, carriedIn2] = await Promise.all([
+      readPoolMonthCounters(month), readPoolMonthCounters(previousMonth(month)), readPayees(),
+      earlier ? readCarriedOut(earlier) : Promise.resolve({} as Record<string, number>),
+    ]);
+    const facts = await readStoryFactsV2([...new Set([...thisRows, ...prevRows].map(r => r.storyId))]);
+    const input = { netRevenueCents, params: overrides, stories: buildStoryInputsV2(month, thisRows, prevRows, facts), payees: payees2, carriedInCents: carriedIn2 };
+    const bad = validateV2(input);
+    if (bad) throw new Error(bad);
+    const r2 = computePoolV2(input);
+    await replaceRunV2({ month, netRevenueCents, computedAt: nowIso }, r2);
+    return JSON.stringify({
+      month, status: 'draft', formula: 2, poolCents: r2.poolCents, newStoryPaidCents: r2.newStoryPaidCents, bonusPaidCents: r2.bonusPaidCents,
+      listeningCents: r2.listeningCents, runtsKeepsCents: r2.runtsKeepsCents, unallocatedCents: r2.unallocatedCents, stories: r2.lines.length,
+      payees: r2.statements.length, payable: r2.statements.filter(s => s.status === 'payable').length,
+      held: r2.statements.filter(s => s.status === 'held').length, carried: r2.statements.filter(s => s.status === 'carried').length,
+    });
+  }
+
   const [totals, payees, carriedInCents] = await Promise.all([
     readMonthTotals(month),
     readPayees(),
