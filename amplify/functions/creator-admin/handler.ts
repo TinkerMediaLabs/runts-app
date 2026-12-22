@@ -4,6 +4,7 @@ import {
   addToCreatorGroup, createLogin, emailBelongsToOtherPayee, loginOfPayee, payeeRow, readStoryPayee, saveLink, usersByEmail, writeStoryPayee,
 } from './store';
 import { submissionAct, submissionLink, submissionRead } from './submissions';
+import { documentList, documentSave, documentUploadUrl } from './documents';
 
 // Admin-only. action 'invite': give a payee a portal login. action 'setStoryPayee': say who is paid for a story.
 // Neither moves money. Returns a JSON string the CMS shows. See core.ts and specs section 88.
@@ -59,6 +60,10 @@ export const handler = async (event: any): Promise<string> => {
   if (a.action === 'submissionRead') return submissionRead(a);
   if (a.action === 'submissionAct') return submissionAct(a, nowIso);
   if (a.action === 'submissionLink') return submissionLink(a, nowIso);
+
+  if (a.action === 'documentUploadUrl') return documentUploadUrl(a, nowIso);
+  if (a.action === 'documentSave') return documentSave(a, nowIso, event.identity?.sub);
+  if (a.action === 'documentList') return documentList(a);
 
   throw new Error('Unknown action.');
 };

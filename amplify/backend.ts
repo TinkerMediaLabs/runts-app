@@ -617,6 +617,13 @@ backend.data.resources.tables['Submission'].grantReadWriteData(creatorAdminFn);
 backend.data.resources.tables['SubmissionEvent'].grantReadWriteData(creatorAdminFn);
 creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: ['Submission', 'SubmissionEvent'].map(n => `${backend.data.resources.tables[n].tableArn}/index/*`) }));
 backend.storage.resources.bucket.grantRead(creatorAdminFn, 'submissions/*');
+// Signed documents for payees (specs section 102t): private prefix, reached only through this function.
+const payeeDocumentTable = backend.data.resources.tables['PayeeDocument'];
+creatorAdminFn.addEnvironment('DOCUMENT_TABLE_NAME', payeeDocumentTable.tableName);
+payeeDocumentTable.grantReadWriteData(creatorAdminFn);
+creatorAdminFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${payeeDocumentTable.tableArn}/index/*`] }));
+backend.storage.resources.bucket.grantRead(creatorAdminFn, 'creator-agreements/*');
+backend.storage.resources.bucket.grantPut(creatorAdminFn, 'creator-agreements/*');
 payeeTable.grantReadWriteData(creatorAdminFn);
 payeeStoryTable.grantReadWriteData(creatorAdminFn);
 creatorLoginTable.grantReadWriteData(creatorAdminFn);
