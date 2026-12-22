@@ -667,8 +667,9 @@ backend.storage.resources.bucket.grantPut(creatorSubmissionsFn, 'submissions/*')
 backend.storage.resources.bucket.grantRead(creatorSubmissionsFn, 'submissions/*');
 backend.storage.resources.bucket.grantDelete(creatorSubmissionsFn, 'submissions/*');
 
-// Creator functions check that two-step sign-in is on (functions/shared/mfa.ts): read the user's own settings, nothing else.
-for (const fn of [creatorPortalFn, creatorSubmissionsFn]) {
+// Creator and admin functions check that two-step sign-in is on (functions/shared/mfa.ts): read the user's own settings, nothing else.
+creatorPoolFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);   // the admin functions ask for it too
+for (const fn of [creatorPortalFn, creatorSubmissionsFn, creatorAdminFn, creatorPoolFn]) {
   fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['cognito-idp:AdminGetUser'], resources: [backend.auth.resources.userPool.userPoolArn] }));
 }
 

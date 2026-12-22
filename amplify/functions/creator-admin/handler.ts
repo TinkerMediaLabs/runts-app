@@ -1,3 +1,4 @@
+import { requireAdminMfa } from '../shared/mfa';
 import { planInvite, planStoryPayeeInput, cleanEmail, isId } from './core';
 import {
   addToCreatorGroup, createLogin, emailBelongsToOtherPayee, loginOfPayee, payeeRow, readStoryPayee, saveLink, usersByEmail, writeStoryPayee,
@@ -11,6 +12,7 @@ const TRIES = 3;
 export const handler = async (event: any): Promise<string> => {
   const groups: string[] = event.identity?.groups ?? [];
   if (!groups.includes('admin')) throw new Error('Admins only.');
+  await requireAdminMfa(event.identity?.sub);
   const a = event.arguments ?? {};
   const nowIso = new Date().toISOString();
 

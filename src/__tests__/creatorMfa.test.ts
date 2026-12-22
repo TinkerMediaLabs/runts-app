@@ -3,7 +3,7 @@ jest.mock('@aws-sdk/client-cognito-identity-provider', () => ({
   CognitoIdentityProviderClient: jest.fn(() => ({ send: (...args: unknown[]) => mockSend(...args) })),
   AdminGetUserCommand: jest.fn((input: unknown) => ({ input })),
 }));
-import { forgetMfaCache, hasSecondFactor, MFA_REQUIRED, requireMfa } from '../../amplify/functions/shared/mfa';
+import { ADMIN_MFA_REQUIRED, forgetMfaCache, hasSecondFactor, MFA_REQUIRED, requireAdminMfa, requireMfa } from '../../amplify/functions/shared/mfa';
 
 beforeEach(() => { mockSend.mockReset(); forgetMfaCache(); process.env.USER_POOL_ID = 'pool-1'; });
 
@@ -49,5 +49,21 @@ describe('requireMfa', () => {
     process.env.USER_POOL_ID = 'pool-1';
     mockSend.mockRejectedValue(new Error('boom'));
     await expect(requireMfa('sub-4', 1)).rejects.toThrow('boom');
+  });
+});
+
+describe('requireAdminMfa', () => {
+  it('lets an admin with two-step sign-in on through', async () => {
+    mockSend.mockResolvedValue({ UserMFASettingList: ['EMAIL_OTP'] });
+    await expect(requireAdminMfa('admin-1')).resolves.toBeUndefined();
+  });
+  it('turns an admin without it away, with a message about the admin site', async () => {
+    mockSend.mockResolvedValue({ UserMFASettingList: [] });
+    await expect(requireAdminMfa('admin-2')).rejects.toThrow(ADMIN_MFA_REQUIRED);
+    expect(ADMIN_MFA_REQUIRED).not.toBe(MFA_REQUIRED);
+  });
+  it('turns away a request with no signed-in user', async () => {
+    await expect(requireAdminMfa(undefined)).rejects.toThrow('Admins only');
+    expect(mockSend).not.toHaveBeenCalled();
   });
 });

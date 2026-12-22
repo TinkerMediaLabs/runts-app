@@ -1,3 +1,4 @@
+jest.mock('../../amplify/functions/shared/mfa', () => ({ requireMfa: jest.fn(), requireAdminMfa: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../amplify/functions/creator-pool/store', () => ({
   readRuns: jest.fn(), readMonthTotals: jest.fn(), readStoryPoolFields: jest.fn(), readPayees: jest.fn(),
   readCarriedOut: jest.fn(), replaceRun: jest.fn(), approveRun: jest.fn(),

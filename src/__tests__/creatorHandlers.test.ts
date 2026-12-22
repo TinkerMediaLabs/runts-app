@@ -6,7 +6,7 @@ jest.mock('../../amplify/functions/creator-portal/store', () => ({
   approvedMonths: jest.fn(), payeeIdOfLogin: jest.fn(), payeeStoryIds: jest.fn(), readCurrent: jest.fn(), readLines: jest.fn(),
   readPayee: jest.fn(), readStatements: jest.fn(), readTitles: jest.fn(), readPayouts: jest.fn(),
 }));
-jest.mock('../../amplify/functions/shared/mfa', () => ({ requireMfa: jest.fn() }));
+jest.mock('../../amplify/functions/shared/mfa', () => ({ requireMfa: jest.fn(), requireAdminMfa: jest.fn() }));
 import * as mfa from '../../amplify/functions/shared/mfa';
 import * as admin from '../../amplify/functions/creator-admin/store';
 import * as portal from '../../amplify/functions/creator-portal/store';
@@ -22,6 +22,7 @@ const call = (args: any, identity: any = adminId) => adminHandler({ identity, ar
 beforeEach(() => {
   jest.resetAllMocks();
   M.requireMfa.mockResolvedValue(undefined);
+  M.requireAdminMfa.mockResolvedValue(undefined);
   A.payeeRow.mockResolvedValue({ id: 'p1', name: 'Ann', email: null });
   A.loginOfPayee.mockResolvedValue(null);
   A.emailBelongsToOtherPayee.mockResolvedValue(false);
@@ -35,6 +36,12 @@ describe('creatorAdmin', () => {
   it('admins only, before reading anything', async () => {
     await expect(call({ action: 'invite', payeeId: 'p1', email: 'a@x.com' }, { groups: ['creator'] })).rejects.toThrow('Admins only');
     await expect(call({ action: 'invite' }, null)).rejects.toThrow('Admins only');
+    expect(A.payeeRow).not.toHaveBeenCalled();
+  });
+  it('an admin without two-step sign-in is turned away before anything is read', async () => {
+    M.requireAdminMfa.mockRejectedValue(new Error('MFA_REQUIRED: Turn on two-step sign-in in the admin site first.'));
+    await expect(call({ action: 'invite', payeeId: 'p1', email: 'a@x.com' }, { groups: ['admin'], sub: 'sub-admin' })).rejects.toThrow('MFA_REQUIRED');
+    expect(M.requireAdminMfa).toHaveBeenCalledWith('sub-admin');
     expect(A.payeeRow).not.toHaveBeenCalled();
   });
   it('invite: creates the login, puts it in the creator group and links it', async () => {
