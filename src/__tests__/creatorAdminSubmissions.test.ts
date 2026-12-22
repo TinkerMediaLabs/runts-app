@@ -1,3 +1,4 @@
+jest.mock('../../amplify/functions/shared/mfa', () => ({ requireMfa: jest.fn(), requireAdminMfa: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../amplify/functions/creator-submissions/store', () => ({ getSubmission: jest.fn(), listEvents: jest.fn(), updateSubmission: jest.fn() }));
 jest.mock('../../amplify/functions/creator-submissions/files', () => ({ readText: jest.fn(), signedDownload: jest.fn() }));
 jest.mock('../../amplify/functions/creator-admin/store', () => ({

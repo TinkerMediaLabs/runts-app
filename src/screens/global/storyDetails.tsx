@@ -347,12 +347,17 @@ const StoryScreen = ({ navigation }: any) => {
     }, [storyID, userId]);
 
     // Re-fetch user rating after modal closes so star updates immediately
-    const handleRatingModalClose = async () => {
+    const handleRatingModalClose = async (saved?: { ratingId?: string; rating?: number }) => {
         setShowRatingModal(false);
         try {
-            const { data: ratings } = await (client.models.UserRating as any).listUserRatingByUserIdAndStoryId(
-                { userId, storyId: { eq: storyID } }, { limit: 1 });
-            setUserRating(ratings?.[0] ?? null);
+            // A rating just saved is shown straight away: reading it back from the database this soon can return the old one.
+            if (typeof saved?.rating === 'number') {
+                setUserRating((prev: any) => ({ ...(prev ?? {}), id: saved.ratingId ?? prev?.id, userId, storyId: storyID, rating: saved.rating }));
+            } else {
+                const { data: ratings } = await (client.models.UserRating as any).listUserRatingByUserIdAndStoryId(
+                    { userId, storyId: { eq: storyID } }, { limit: 1 });
+                setUserRating(ratings?.[0] ?? null);
+            }
 
             const { data: reactions } = await (client.models.StoryReactionCount as any).listStoryReactionCountByStoryIdAndCount(
                 { storyId: storyID }, { sortDirection: 'DESC', limit: 4 });
