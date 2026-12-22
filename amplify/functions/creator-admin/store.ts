@@ -116,3 +116,43 @@ export async function saveLink(a: { sub: string; payeeId: string; email: string;
     ExpressionAttributeValues: { ':e': { S: a.email }, ':t': { S: a.nowIso } },
   }));
 }
+
+// ── payee documents ──
+const DOC_TABLE = process.env.DOCUMENT_TABLE_NAME!;
+export type DocRow = { id: string; payeeId: string; kind: string; fileName: string; key: string; signedAt?: string; note?: string; uploadedAt: string; uploadedBy?: string };
+
+export async function putDocument(d: DocRow, nowIso: string): Promise<void> {
+  await dynamo.send(new PutItemCommand({
+    TableName: DOC_TABLE, ConditionExpression: 'attribute_not_exists(id)',
+    Item: {
+      id: { S: d.id }, payeeId: { S: d.payeeId }, kind: { S: d.kind }, fileName: { S: d.fileName }, key: { S: d.key },
+      ...(d.signedAt ? { signedAt: { S: d.signedAt } } : {}), ...(d.note ? { note: { S: d.note } } : {}),
+      uploadedAt: { S: d.uploadedAt }, ...(d.uploadedBy ? { uploadedBy: { S: d.uploadedBy } } : {}), ...base('PayeeDocument', nowIso),
+    },
+  }));
+}
+
+export async function documentsOf(payeeId: string): Promise<DocRow[]> {
+  const out: DocRow[] = [];
+  let key: any;
+  do {
+    const res: any = await dynamo.send(new QueryCommand({
+      TableName: DOC_TABLE, IndexName: 'byPayee', KeyConditionExpression: 'payeeId = :p', ScanIndexForward: false,
+      ExpressionAttributeValues: { ':p': { S: payeeId } }, ExclusiveStartKey: key,
+    }));
+    for (const i of res.Items ?? []) out.push({
+      id: i.id.S, payeeId: i.payeeId.S, kind: i.kind.S, fileName: i.fileName.S, key: i.key.S, signedAt: i.signedAt?.S, note: i.note?.S,
+      uploadedAt: i.uploadedAt.S, uploadedBy: i.uploadedBy?.S,
+    });
+    key = res.LastEvaluatedKey;
+  } while (key);
+  return out;
+}
+
+/** Records the signature date on the payee (the same field the CMS edit form shows). */
+export async function setAgreementSigned(payeeId: string, day: string, nowIso: string): Promise<void> {
+  await dynamo.send(new UpdateItemCommand({
+    TableName: T.payee, Key: { id: { S: payeeId } }, ConditionExpression: 'attribute_exists(id)',
+    UpdateExpression: 'SET agreementSignedAt = :d, updatedAt = :t', ExpressionAttributeValues: { ':d': { S: day }, ':t': { S: nowIso } },
+  }));
+}
