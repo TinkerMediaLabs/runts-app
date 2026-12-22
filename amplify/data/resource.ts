@@ -1069,6 +1069,17 @@ Comment: a
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
+  // AuthorEmailLog: one row per email sent to an author. id = a key for the event that caused it ("sub#<event id>", "payout#<id>", ...), so a
+  // retried stream record never sends twice. Written only by the author-email function. No ids of listeners; nothing here is money.
+  AuthorEmailLog: a
+    .model({
+      id: a.id().required(),
+      kind: a.string().required(),
+      payeeId: a.string().required(),
+      sentAt: a.string().required(),
+    })
+    .authorization(allow => [allow.group('admin').to(['read'])]),
+
   // PoolRun: one per month (id = "2026-11"). status: computing -> draft -> approved. Written only by the creatorPool function.
   // Money is in whole cents (floats hold whole numbers exactly far beyond any real amount).
   PoolRun: a

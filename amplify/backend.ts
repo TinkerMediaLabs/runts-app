@@ -34,6 +34,7 @@ import { reportIntake } from './functions/report-intake/resource';
 import { reportReminder } from './functions/report-reminder/resource';
 import { releasePublisher } from './functions/release-publisher/resource';
 import { goliveEmail } from './functions/golive-email/resource';
+import { authorEmail } from './functions/author-email/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
 import { sharePreview } from './functions/share-preview/resource';
@@ -94,6 +95,7 @@ const backend = defineBackend({
   reportReminder,
   releasePublisher,
   goliveEmail,
+  authorEmail,
   carProgress,
   carPass,
   appleVerifyChallenge,
@@ -839,6 +841,42 @@ goliveEmailFn.addEventSource(new DynamoEventSource(storyTable, {
   })],
 }));
 
+// Author emails (specs section 102s): submission updates, go-live date notice, statement ready, payment sent, and a daily reminder for missing
+// tax, payout or license. Production sends; dev and staging only log. Each email is claimed once in AuthorEmailLog so retries never send twice.
+const authorEmailFn = backend.authorEmail.resources.lambda as lambda.Function;
+const authorEmailLogTable = backend.data.resources.tables['AuthorEmailLog'];
+authorEmailFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+authorEmailFn.addEnvironment('SUBMISSION_TABLE_NAME', submissionTable.tableName);
+authorEmailFn.addEnvironment('SUBMISSION_EVENT_TABLE_NAME', submissionEventTable.tableName);
+authorEmailFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+authorEmailFn.addEnvironment('RELEASE_TABLE_NAME', releaseTable.tableName);
+authorEmailFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
+authorEmailFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+authorEmailFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
+authorEmailFn.addEnvironment('EMAIL_LOG_TABLE_NAME', authorEmailLogTable.tableName);
+authorEmailFn.addEnvironment('AUTHOR_EMAIL_MODE', process.env.AWS_BRANCH === 'production' ? 'send' : 'log');
+[payeeTable, submissionTable, storyTable, authorEmailLogTable].forEach(t => t.grantReadData(authorEmailFn));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:PutItem', 'dynamodb:DeleteItem'], resources: [authorEmailLogTable.tableArn] }));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${poolStatementTable.tableArn}/index/*`] }));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Scan'], resources: [submissionTable.tableArn] }));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['ses:SendEmail'],
+  resources: [authorEmailFn.stack.formatArn({ service: 'ses', resource: 'identity', resourceName: 'runts.app', region: 'us-east-2' })],
+}));
+for (const [table, events] of [
+  [submissionEventTable, ['INSERT']], [releaseTable, ['INSERT', 'MODIFY']], [poolRunTable, ['MODIFY']], [payoutTable, ['INSERT']],
+] as const) {
+  table.grantStreamRead(authorEmailFn);
+  authorEmailFn.addEventSource(new DynamoEventSource(table, {
+    startingPosition: StartingPosition.LATEST,
+    batchSize: 10,
+    retryAttempts: 2,
+    bisectBatchOnError: true,
+    onFailure,
+    filters: [lambda.FilterCriteria.filter({ eventName: lambda.FilterRule.or(...events) })],
+  }));
+}
+
 // Alarms exist only in production. Each alarm costs a small monthly fee, and dev and staging have no users to protect,
 // so creating them there only added to the bill (a few dollars a month in total).
 if (process.env.AWS_BRANCH === 'production') {
@@ -862,6 +900,7 @@ if (process.env.AWS_BRANCH === 'production') {
     listenReport: listenReportFn,
     poolAggregator: poolAggregatorFn,
     goliveEmail: goliveEmailFn,
+    authorEmail: authorEmailFn,
     poolActivity: poolActivityFn,
     shareLog: shareLogFn,
     creatorPool: creatorPoolFn,
