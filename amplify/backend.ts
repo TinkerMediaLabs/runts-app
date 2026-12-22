@@ -34,6 +34,7 @@ import { reportIntake } from './functions/report-intake/resource';
 import { reportReminder } from './functions/report-reminder/resource';
 import { releasePublisher } from './functions/release-publisher/resource';
 import { goliveEmail } from './functions/golive-email/resource';
+import { authorEmail } from './functions/author-email/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
 import { sharePreview } from './functions/share-preview/resource';
@@ -94,6 +95,7 @@ const backend = defineBackend({
   reportReminder,
   releasePublisher,
   goliveEmail,
+  authorEmail,
   carProgress,
   carPass,
   appleVerifyChallenge,
@@ -839,115 +841,156 @@ goliveEmailFn.addEventSource(new DynamoEventSource(storyTable, {
   })],
 }));
 
-const alarmsStack = backend.createStack('Alarms');
-const alarmAction = new SnsAction(alertsTopic);
-const watch = (alarm: cloudwatch.Alarm) => { alarm.addAlarmAction(alarmAction); return alarm; };
-
-// Any error in any function.
-const allFunctions: Record<string, lambda.Function> = {
-  incrementListens: backend.incrementListens.resources.lambda as lambda.Function,
-  ratingAggregator: backend.ratingAggregator.resources.lambda as lambda.Function,
-  reactionAggregator: backend.reactionAggregator.resources.lambda as lambda.Function,
-  commentCounter: backend.commentCounter.resources.lambda as lambda.Function,
-  reportIntake: reportIntakeFn,
-  reportReminder: reportReminderFn,
-  tagCountAggregator: backend.tagCountAggregator.resources.lambda as lambda.Function,
-  storyStatsAggregator: backend.storyStatsAggregator.resources.lambda as lambda.Function,
-  followCountAggregator: backend.followCountAggregator.resources.lambda as lambda.Function,
-  tagIndexSync: backend.tagIndexSync.resources.lambda as lambda.Function,
-  listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
-  listenReport: listenReportFn,
-  poolAggregator: poolAggregatorFn,
-  goliveEmail: goliveEmailFn,
-  poolActivity: poolActivityFn,
-  shareLog: shareLogFn,
-  creatorPool: creatorPoolFn,
-  creatorAdmin: creatorAdminFn,
-  creatorPortal: creatorPortalFn,
-  creatorSubmissions: creatorSubmissionsFn,
-  userCleanup: backend.userCleanup.resources.lambda as lambda.Function,
-  eroticPin: backend.eroticPin.resources.lambda as lambda.Function,
-  uploadUrl: backend.uploadUrl.resources.lambda as lambda.Function,
-  trendingSnapshot: backend.trendingSnapshot.resources.lambda as lambda.Function,
-  tagInsights: backend.tagInsights.resources.lambda as lambda.Function,
-  dataHealth: dataHealthFn,
-  deleteAccount: backend.deleteAccount.resources.lambda as lambda.Function,
-  claimFreePremium: claimPremiumFn,
-  freeStory: freeStoryFn,
-  releasePublisher: releasePublisherFn,
-};
-for (const [name, fn] of Object.entries(allFunctions)) {
-  watch(new cloudwatch.Alarm(alarmsStack, `${name}Errors`, {
-    alarmDescription: `${name} threw errors`,
-    metric: fn.metricErrors({ period: Duration.minutes(5), statistic: 'Sum' }),
-    threshold: 1,
-    evaluationPeriods: 1,
-    comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-    treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
-  }));
-}
-
-// Scheduled jobs that stop running (a silent failure no error alarm would catch).
-const scheduled: Array<[string, lambda.Function, Duration, number]> = [
-  ['trendingSnapshot', allFunctions.trendingSnapshot, Duration.hours(3), 1],   // runs hourly
-  ['tagInsights', allFunctions.tagInsights, Duration.hours(6), 1],             // runs every 3h
-  ['dataHealth', allFunctions.dataHealth, Duration.days(1), 2],                // runs daily
-  ['reportReminder', allFunctions.reportReminder, Duration.hours(12), 1],      // runs every 6h
-  ['releasePublisher', allFunctions.releasePublisher, Duration.minutes(30), 1], // runs every 5 minutes
-];
-for (const [name, fn, period, periods] of scheduled) {
-  watch(new cloudwatch.Alarm(alarmsStack, `${name}Missed`, {
-    alarmDescription: `${name} has not run on schedule`,
-    metric: fn.metricInvocations({ period, statistic: 'Sum' }),
-    threshold: 1,
-    evaluationPeriods: periods,
-    comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
-    treatMissingData: cloudwatch.TreatMissingData.BREACHING,
-  }));
-}
-
-// Stream records that exhausted their retries.
-watch(new cloudwatch.Alarm(alarmsStack, 'StreamFailureQueueNotEmpty', {
-  alarmDescription: 'Stream records landed in the failure queue (aggregators may be drifting)',
-  metric: streamFailureQueue.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: 'Maximum' }),
-  threshold: 1,
-  evaluationPeriods: 1,
-  comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-  treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+// Author emails (specs section 102s): submission updates, go-live date notice, statement ready, payment sent, and a daily reminder for missing
+// tax, payout or license. Production sends; dev and staging only log. Each email is claimed once in AuthorEmailLog so retries never send twice.
+const authorEmailFn = backend.authorEmail.resources.lambda as lambda.Function;
+const authorEmailLogTable = backend.data.resources.tables['AuthorEmailLog'];
+authorEmailFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+authorEmailFn.addEnvironment('SUBMISSION_TABLE_NAME', submissionTable.tableName);
+authorEmailFn.addEnvironment('SUBMISSION_EVENT_TABLE_NAME', submissionEventTable.tableName);
+authorEmailFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+authorEmailFn.addEnvironment('RELEASE_TABLE_NAME', releaseTable.tableName);
+authorEmailFn.addEnvironment('RUN_TABLE_NAME', poolRunTable.tableName);
+authorEmailFn.addEnvironment('STATEMENT_TABLE_NAME', poolStatementTable.tableName);
+authorEmailFn.addEnvironment('PAYOUT_TABLE_NAME', payoutTable.tableName);
+authorEmailFn.addEnvironment('EMAIL_LOG_TABLE_NAME', authorEmailLogTable.tableName);
+authorEmailFn.addEnvironment('AUTHOR_EMAIL_MODE', process.env.AWS_BRANCH === 'production' ? 'send' : 'log');
+[payeeTable, submissionTable, storyTable, authorEmailLogTable].forEach(t => t.grantReadData(authorEmailFn));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:PutItem', 'dynamodb:DeleteItem'], resources: [authorEmailLogTable.tableArn] }));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${poolStatementTable.tableArn}/index/*`] }));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Scan'], resources: [submissionTable.tableArn] }));
+authorEmailFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['ses:SendEmail'],
+  resources: [authorEmailFn.stack.formatArn({ service: 'ses', resource: 'identity', resourceName: 'runts.app', region: 'us-east-2' })],
 }));
+for (const [table, events] of [
+  [submissionEventTable, ['INSERT']], [releaseTable, ['INSERT', 'MODIFY']], [poolRunTable, ['MODIFY']], [payoutTable, ['INSERT']],
+] as const) {
+  table.grantStreamRead(authorEmailFn);
+  authorEmailFn.addEventSource(new DynamoEventSource(table, {
+    startingPosition: StartingPosition.LATEST,
+    batchSize: 10,
+    retryAttempts: 2,
+    bisectBatchOnError: true,
+    onFailure,
+    filters: [lambda.FilterCriteria.filter({ eventName: lambda.FilterRule.or(...events) })],
+  }));
+}
 
-// DynamoDB throttling on the tables every screen depends on.
-const throttleTables: Record<string, { tableName: string }> = {
-  Story: storyTable, StoryTag: storyTagTable, StoryListenDay: listenDayTable, TagInsight: tagInsightTable, TrendingSnapshot: trendingTable,
-};
-for (const [name, table] of Object.entries(throttleTables)) {
-  for (const kind of ['ReadThrottleEvents', 'WriteThrottleEvents']) {
-    watch(new cloudwatch.Alarm(alarmsStack, `${name}${kind}`, {
-      alarmDescription: `${name} is being throttled (${kind})`,
-      metric: new cloudwatch.Metric({
-        namespace: 'AWS/DynamoDB', metricName: kind, dimensionsMap: { TableName: table.tableName },
-        statistic: 'Sum', period: Duration.minutes(5),
-      }),
-      threshold: 5,
+// Alarms exist only in production. Each alarm costs a small monthly fee, and dev and staging have no users to protect,
+// so creating them there only added to the bill (a few dollars a month in total).
+if (process.env.AWS_BRANCH === 'production') {
+  const alarmsStack = backend.createStack('Alarms');
+  const alarmAction = new SnsAction(alertsTopic);
+  const watch = (alarm: cloudwatch.Alarm) => { alarm.addAlarmAction(alarmAction); return alarm; };
+
+  // Any error in any function.
+  const allFunctions: Record<string, lambda.Function> = {
+    incrementListens: backend.incrementListens.resources.lambda as lambda.Function,
+    ratingAggregator: backend.ratingAggregator.resources.lambda as lambda.Function,
+    reactionAggregator: backend.reactionAggregator.resources.lambda as lambda.Function,
+    commentCounter: backend.commentCounter.resources.lambda as lambda.Function,
+    reportIntake: reportIntakeFn,
+    reportReminder: reportReminderFn,
+    tagCountAggregator: backend.tagCountAggregator.resources.lambda as lambda.Function,
+    storyStatsAggregator: backend.storyStatsAggregator.resources.lambda as lambda.Function,
+    followCountAggregator: backend.followCountAggregator.resources.lambda as lambda.Function,
+    tagIndexSync: backend.tagIndexSync.resources.lambda as lambda.Function,
+    listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
+    listenReport: listenReportFn,
+    poolAggregator: poolAggregatorFn,
+    goliveEmail: goliveEmailFn,
+    authorEmail: authorEmailFn,
+    poolActivity: poolActivityFn,
+    shareLog: shareLogFn,
+    creatorPool: creatorPoolFn,
+    creatorAdmin: creatorAdminFn,
+    creatorPortal: creatorPortalFn,
+    creatorSubmissions: creatorSubmissionsFn,
+    userCleanup: backend.userCleanup.resources.lambda as lambda.Function,
+    eroticPin: backend.eroticPin.resources.lambda as lambda.Function,
+    uploadUrl: backend.uploadUrl.resources.lambda as lambda.Function,
+    trendingSnapshot: backend.trendingSnapshot.resources.lambda as lambda.Function,
+    tagInsights: backend.tagInsights.resources.lambda as lambda.Function,
+    dataHealth: dataHealthFn,
+    deleteAccount: backend.deleteAccount.resources.lambda as lambda.Function,
+    claimFreePremium: claimPremiumFn,
+    freeStory: freeStoryFn,
+    releasePublisher: releasePublisherFn,
+  };
+  for (const [name, fn] of Object.entries(allFunctions)) {
+    watch(new cloudwatch.Alarm(alarmsStack, `${name}Errors`, {
+      alarmDescription: `${name} threw errors`,
+      metric: fn.metricErrors({ period: Duration.minutes(5), statistic: 'Sum' }),
+      threshold: 1,
       evaluationPeriods: 1,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     }));
   }
-}
 
-// The API itself failing.
-watch(new cloudwatch.Alarm(alarmsStack, 'AppSyncServerErrors', {
-  alarmDescription: 'AppSync is returning server errors',
-  metric: new cloudwatch.Metric({
-    namespace: 'AWS/AppSync', metricName: '5XXError', dimensionsMap: { GraphQLAPIId: backend.data.resources.graphqlApi.apiId },
-    statistic: 'Sum', period: Duration.minutes(5),
-  }),
-  threshold: 5,
-  evaluationPeriods: 1,
-  comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-  treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
-}));
+  // Scheduled jobs that stop running (a silent failure no error alarm would catch).
+  const scheduled: Array<[string, lambda.Function, Duration, number]> = [
+    ['trendingSnapshot', allFunctions.trendingSnapshot, Duration.hours(3), 1],   // runs hourly
+    ['tagInsights', allFunctions.tagInsights, Duration.hours(6), 1],             // runs every 3h
+    ['dataHealth', allFunctions.dataHealth, Duration.days(1), 2],                // runs daily
+    ['reportReminder', allFunctions.reportReminder, Duration.hours(12), 1],      // runs every 6h
+    ['releasePublisher', allFunctions.releasePublisher, Duration.minutes(30), 1], // runs every 5 minutes
+  ];
+  for (const [name, fn, period, periods] of scheduled) {
+    watch(new cloudwatch.Alarm(alarmsStack, `${name}Missed`, {
+      alarmDescription: `${name} has not run on schedule`,
+      metric: fn.metricInvocations({ period, statistic: 'Sum' }),
+      threshold: 1,
+      evaluationPeriods: periods,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    }));
+  }
+
+  // Stream records that exhausted their retries.
+  watch(new cloudwatch.Alarm(alarmsStack, 'StreamFailureQueueNotEmpty', {
+    alarmDescription: 'Stream records landed in the failure queue (aggregators may be drifting)',
+    metric: streamFailureQueue.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: 'Maximum' }),
+    threshold: 1,
+    evaluationPeriods: 1,
+    comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+  }));
+
+  // DynamoDB throttling on the tables every screen depends on.
+  const throttleTables: Record<string, { tableName: string }> = {
+    Story: storyTable, StoryTag: storyTagTable, StoryListenDay: listenDayTable, TagInsight: tagInsightTable, TrendingSnapshot: trendingTable,
+  };
+  for (const [name, table] of Object.entries(throttleTables)) {
+    for (const kind of ['ReadThrottleEvents', 'WriteThrottleEvents']) {
+      watch(new cloudwatch.Alarm(alarmsStack, `${name}${kind}`, {
+        alarmDescription: `${name} is being throttled (${kind})`,
+        metric: new cloudwatch.Metric({
+          namespace: 'AWS/DynamoDB', metricName: kind, dimensionsMap: { TableName: table.tableName },
+          statistic: 'Sum', period: Duration.minutes(5),
+        }),
+        threshold: 5,
+        evaluationPeriods: 1,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }));
+    }
+  }
+
+  // The API itself failing.
+  watch(new cloudwatch.Alarm(alarmsStack, 'AppSyncServerErrors', {
+    alarmDescription: 'AppSync is returning server errors',
+    metric: new cloudwatch.Metric({
+      namespace: 'AWS/AppSync', metricName: '5XXError', dimensionsMap: { GraphQLAPIId: backend.data.resources.graphqlApi.apiId },
+      statistic: 'Sum', period: Duration.minutes(5),
+    }),
+    threshold: 5,
+    evaluationPeriods: 1,
+    comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+  }));
+}
 
 // ── Sign in with Apple: token table ───────────────────────────────────────
 // One row per user holding Apple's refresh token (so it can be revoked on account deletion), plus short-lived
@@ -984,37 +1027,40 @@ appleTable.grantReadWriteData(backend.deleteAccount.resources.lambda);
 // A normal screen makes a few dozen calls, so these limits are far above real use; many people behind one shared
 // address (an office, a mobile carrier) still fit. Blocked callers get a 403 until their rate drops.
 // Counting metrics appear in CloudWatch as runts-api-guest-rate and runts-api-general-rate.
-const firewallStack = backend.createStack('ApiFirewall');
-const rateRule = (name: string, priority: number, limit: number, guestsOnly: boolean): wafv2.CfnWebACL.RuleProperty => ({
-  name,
-  priority,
-  action: { block: {} },
-  statement: {
-    rateBasedStatement: {
-      limit,
-      aggregateKeyType: 'IP',
-      evaluationWindowSec: 300,
-      ...(guestsOnly ? {
-        scopeDownStatement: {
-          byteMatchStatement: {
-            searchString: 'AWS4-HMAC-SHA256',
-            fieldToMatch: { singleHeader: { name: 'authorization' } },
-            textTransformations: [{ priority: 0, type: 'NONE' }],
-            positionalConstraint: 'STARTS_WITH',
+// The firewall exists only in production: it costs a monthly fee per environment, and dev and staging have no public users.
+if (process.env.AWS_BRANCH === 'production') {
+  const firewallStack = backend.createStack('ApiFirewall');
+  const rateRule = (name: string, priority: number, limit: number, guestsOnly: boolean): wafv2.CfnWebACL.RuleProperty => ({
+    name,
+    priority,
+    action: { block: {} },
+    statement: {
+      rateBasedStatement: {
+        limit,
+        aggregateKeyType: 'IP',
+        evaluationWindowSec: 300,
+        ...(guestsOnly ? {
+          scopeDownStatement: {
+            byteMatchStatement: {
+              searchString: 'AWS4-HMAC-SHA256',
+              fieldToMatch: { singleHeader: { name: 'authorization' } },
+              textTransformations: [{ priority: 0, type: 'NONE' }],
+              positionalConstraint: 'STARTS_WITH',
+            },
           },
-        },
-      } : {}),
+        } : {}),
+      },
     },
-  },
-  visibilityConfig: { cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: guestsOnly ? 'runts-api-guest-rate' : 'runts-api-general-rate' },
-});
-const apiWebAcl = new wafv2.CfnWebACL(firewallStack, 'ApiWebAcl', {
-  scope: 'REGIONAL',
-  defaultAction: { allow: {} },
-  visibilityConfig: { cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: 'runts-api-acl' },
-  rules: [rateRule('GuestRateLimit', 0, 1500, true), rateRule('GeneralRateLimit', 1, 6000, false)],
-});
-new wafv2.CfnWebACLAssociation(firewallStack, 'ApiWebAclAssociation', {
-  resourceArn: backend.data.resources.cfnResources.cfnGraphqlApi.attrArn,
-  webAclArn: apiWebAcl.attrArn,
-});
+    visibilityConfig: { cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: guestsOnly ? 'runts-api-guest-rate' : 'runts-api-general-rate' },
+  });
+  const apiWebAcl = new wafv2.CfnWebACL(firewallStack, 'ApiWebAcl', {
+    scope: 'REGIONAL',
+    defaultAction: { allow: {} },
+    visibilityConfig: { cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: 'runts-api-acl' },
+    rules: [rateRule('GuestRateLimit', 0, 1500, true), rateRule('GeneralRateLimit', 1, 6000, false)],
+  });
+  new wafv2.CfnWebACLAssociation(firewallStack, 'ApiWebAclAssociation', {
+    resourceArn: backend.data.resources.cfnResources.cfnGraphqlApi.attrArn,
+    webAclArn: apiWebAcl.attrArn,
+  });
+}

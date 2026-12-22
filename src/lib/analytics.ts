@@ -12,7 +12,7 @@
 
 import rudderClient from '@rudderstack/rudder-sdk-react-native';
 import Constants from 'expo-constants';
-import { createOnce, createSourceMemory } from './analyticsRules';
+import { createBatcher, createOnce, createSourceMemory } from './analyticsRules';
 
 const WRITE_KEY: string  = Constants.expoConfig?.extra?.rudderWriteKey  ?? '';
 const DATA_PLANE: string = Constants.expoConfig?.extra?.rudderDataPlane ?? '';
@@ -170,11 +170,15 @@ function searchPerformed(props: { tab: 'stories' | 'authors' | 'narrators' | 'ge
     track('search_performed', props);
 }
 
-// A Home section was included in the layout the listener was shown (RudderStack does the reporting).
-// Sent once per section per app session, not on every Home load.
+// Home sections that were included in the layout the listener was shown (RudderStack does the reporting).
+// Each section counts once per app session, and they are sent together as ONE event ('home_sections_shown',
+// with a count and a list of sections) a few seconds after the last one appears, because analytics is billed per event.
+const sendHomeSections = createBatcher<{ sectionId: string; type: string; position: number }>(4000, (sections) => {
+    track('home_sections_shown', { count: sections.length, sections });
+});
 function homeSectionShown(props: { sectionId: string; type: string; position: number }): void {
     if (!firstShownThisSession(props.sectionId)) return;
-    track('home_section_shown', props);
+    sendHomeSections(props);
 }
 
 // A genre's home screen was shown, and which size layout it got (RudderStack does the reporting).

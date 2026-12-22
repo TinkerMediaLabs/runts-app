@@ -1,4 +1,4 @@
-import { sourceForRoute, createSourceMemory, createOnce } from '../lib/analyticsRules';
+import { sourceForRoute, createSourceMemory, createOnce, createBatcher } from '../lib/analyticsRules';
 
 describe('sourceForRoute', () => {
   it('labels known screens and falls back to other', () => {
@@ -49,5 +49,35 @@ describe('createOnce', () => {
     expect(once('sec1')).toBe(true);
     expect(once('sec1')).toBe(false);
     expect(once('sec2')).toBe(true);
+  });
+});
+
+describe('createBatcher', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('sends everything together once the items stop arriving', () => {
+    const send = jest.fn();
+    const add = createBatcher<string>(1000, send);
+    add('a');
+    jest.advanceTimersByTime(600);
+    add('b');
+    jest.advanceTimersByTime(600);
+    expect(send).not.toHaveBeenCalled();
+    add('c');
+    jest.advanceTimersByTime(1000);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(['a', 'b', 'c']);
+  });
+
+  it('starts a fresh batch after sending', () => {
+    const send = jest.fn();
+    const add = createBatcher<string>(1000, send);
+    add('a');
+    jest.advanceTimersByTime(1000);
+    add('b');
+    jest.advanceTimersByTime(1000);
+    expect(send).toHaveBeenNthCalledWith(1, ['a']);
+    expect(send).toHaveBeenNthCalledWith(2, ['b']);
   });
 });

@@ -52,3 +52,20 @@ export function createOnce() {
     return true;
   };
 }
+
+// Collects items and hands them over together once nothing new has arrived for `delayMs`. Used so a Home view
+// sends ONE event listing its sections instead of one event per section (analytics is billed per event).
+export function createBatcher<T>(delayMs: number, send: (items: T[]) => void) {
+  let pending: T[] = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return (item: T): void => {
+    pending.push(item);
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      const items = pending;
+      pending = [];
+      timer = null;
+      send(items);
+    }, delayMs);
+  };
+}
