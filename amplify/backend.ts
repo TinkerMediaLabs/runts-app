@@ -711,6 +711,9 @@ userCleanupFn.addToRolePolicy(new iam.PolicyStatement({
     return [arn, `${arn}/index/*`];
   }),
 }));
+// The uploaded profile photo is deleted with the account: this function may delete files under profile-pictures/ only.
+userCleanupFn.addEnvironment('STORAGE_BUCKET_NAME', storageBucket.bucketName);
+storageBucket.grantDelete(userCleanupFn, 'profile-pictures/*');
 userTable.grantStreamRead(userCleanupFn);
 userCleanupFn.addEventSource(new DynamoEventSource(userTable, {
   startingPosition: StartingPosition.LATEST,

@@ -1,14 +1,17 @@
 import { DynamoDBClient, QueryCommand, BatchWriteItemCommand, DeleteItemCommand } from '@aws-sdk/client-dynamodb';
 import { DynamoDBStreamEvent } from 'aws-lambda';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
+import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { profilePhotoKey } from './photo';
 
 // When a User row is deleted (account deletion), remove everything that user owns: pins, finished /
 // in-progress stories, ratings, reactions, favorites, follows, bookmarks, comments, push devices, the erotic
-// PIN and the free Premium claim record.
+// PIN, the free Premium claim record and the uploaded profile photo.
 // Every target is read through a userId index (never a scan) and deleted in batches of 25. The
 // deletes flow through the normal aggregator streams (ratings, comments, follows, ...), so counts
 // stay right. Safe to retry: deleting a row twice is a no-op, so a failure just re-runs the batch.
 const dynamo = new DynamoDBClient({});
+const s3 = new S3Client({});
 
 type Target = { table: string; index: string };
 const TARGETS: Target[] = JSON.parse(process.env.CLEANUP_TARGETS ?? '[]');
@@ -67,6 +70,13 @@ export const handler = async (event: DynamoDBStreamEvent) => {
         await dynamo.send(new DeleteItemCommand({ TableName: tableName, Key: { id: { S: userId } } }));
       }
     }
+    // The profile photo the user uploaded (a file in the storage bucket, named in User.profilePicUri). Deleting a
+    // missing file is not an error, so a retry is safe.
+    const photoKey = profilePhotoKey(user.profilePicUri);
+    if (photoKey && process.env.STORAGE_BUCKET_NAME) {
+      await s3.send(new DeleteObjectCommand({ Bucket: process.env.STORAGE_BUCKET_NAME, Key: photoKey }));
+    }
+
     console.log(`user-cleanup: removed ${total} row(s) for deleted user ${userId}`);
   }
 };

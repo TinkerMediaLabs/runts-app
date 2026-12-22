@@ -142,10 +142,8 @@ const schema = a.schema({
       index('userId').sortKeys(['storyId']).name('byUserAndStory'),
       index('userId').sortKeys(['rating']).name('byUserAndRating'),
     ])
-    .authorization(allow => [
-      allow.owner(),
-      allow.authenticated().to(['read']),
-    ]),
+    // Owner only. Nobody else can read a person's ratings or reactions; totals come from Story and StoryReactionCount.
+    .authorization(allow => [allow.owner()]),
 
   // ── UserReaction ──────────────────────────────────────────────────────────
   // One record per user per story (upsert pattern). Lambda aggregates into
@@ -165,10 +163,8 @@ const schema = a.schema({
       // Look up "has this user reacted to this story?" in O(1)
       index('userId').sortKeys(['storyId']).name('byUserAndStory'),
     ])
-    .authorization(allow => [
-      allow.owner(),
-      allow.authenticated().to(['read']),
-    ]),
+    // Owner only. Nobody else can read a person's ratings or reactions; totals come from Story and StoryReactionCount.
+    .authorization(allow => [allow.owner()]),
 
   // ── Comment ───────────────────────────────────────────────────────────────
   // Users can add, edit, and delete their own comments.
