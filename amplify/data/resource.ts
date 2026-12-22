@@ -1069,6 +1069,23 @@ Comment: a
       allow.group('admin').to(['create', 'update', 'delete', 'read']),
     ]),
 
+  // PayeeDocument: a signed document kept for a payee (today: the signed license PDF). The file is in the private S3 prefix
+  // creator-agreements/{payeeId}/ (never readable from the app; the creator-admin function hands the CMS short-lived links).
+  // Holds no tax forms, tax numbers or bank details: those are never stored in the app. Rows are never deleted by the app.
+  PayeeDocument: a
+    .model({
+      id: a.id().required(),
+      payeeId: a.string().required(),
+      kind: a.string().required(),        // license | other
+      fileName: a.string().required(),    // the name shown in the CMS
+      key: a.string().required(),         // S3 key
+      signedAt: a.string(),               // YYYY-MM-DD, when both sides signed (license)
+      note: a.string(),
+      uploadedAt: a.string().required(),
+      uploadedBy: a.string(),
+    })
+    .secondaryIndexes(index => [index('payeeId').sortKeys(['uploadedAt']).name('byPayee')])
+    .authorization(allow => [allow.group('admin').to(['read'])]),
   // AuthorEmailLog: one row per email sent to an author. id = a key for the event that caused it ("sub#<event id>", "payout#<id>", ...), so a
   // retried stream record never sends twice. Written only by the author-email function. No ids of listeners; nothing here is money.
   AuthorEmailLog: a
@@ -1378,7 +1395,7 @@ Comment: a
   // Admin actions for the creator portal: action 'invite' (payeeId, email) or 'setStoryPayee' (storyId, payeeId, audioBy).
   creatorAdmin: a
     .mutation()
-    .arguments({ action: a.string().required(), payeeId: a.string(), email: a.string(), storyId: a.string(), audioBy: a.string(), submissionId: a.string(), op: a.string(), note: a.string() })
+    .arguments({ action: a.string().required(), payeeId: a.string(), email: a.string(), storyId: a.string(), audioBy: a.string(), submissionId: a.string(), op: a.string(), note: a.string(), kind: a.string(), fileName: a.string(), key: a.string(), signedAt: a.string() })
     .returns(a.string())
     .authorization(allow => [allow.group('admin')])
     .handler(a.handler.function(creatorAdmin)),
