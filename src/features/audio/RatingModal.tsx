@@ -68,7 +68,9 @@ interface RatingModalProps {
   storyId: string;
   storyTitle: string;
   artwork?: string;
-  onClose: () => void;
+  // When a rating was just saved, its row is handed back so the screen can show it at once (reading it back from the
+  // database right after saving can return the old value for a moment).
+  onClose: (saved?: { ratingId?: string; rating?: number }) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,11 +192,15 @@ const handleSubmit = async () => {
     };
 
     // Rating — upsert
+    let savedRating: { ratingId?: string; rating?: number } | undefined;
     if (selectedRating !== null) {
       await run('rating', () => existingRatingId
         ? client.models.UserRating.update({ id: existingRatingId, rating: selectedRating })
         : client.models.UserRating.create({ userId, storyId, rating: selectedRating }),
-        (row) => { if (row?.id) setExistingRatingId(row.id); });
+        (row) => {
+          if (row?.id) setExistingRatingId(row.id);
+          savedRating = { ratingId: row?.id ?? existingRatingId ?? undefined, rating: selectedRating };
+        });
     }
 
     // Reaction — upsert
@@ -240,7 +246,7 @@ const handleSubmit = async () => {
     queryClient.invalidateQueries({ queryKey: ['favoritedStories'] });
 
     successHaptic();
-    onClose();
+    onClose(savedRating);
   } catch (err) {
     console.error('RatingModal submit error:', err);
   } finally {
@@ -386,7 +392,7 @@ const handleSubmit = async () => {
           {/* ── Footer ── */}
           <View style={[styles.footer, { paddingBottom: footerBottomPadding }]}>
             <TouchableOpacity
-              onPress={onClose}
+              onPress={() => onClose()}
               style={styles.skipBtn}
               activeOpacity={0.7}
               accessibilityRole="button"
