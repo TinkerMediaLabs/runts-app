@@ -33,6 +33,7 @@ import { commentWrite } from './functions/comment-write/resource';
 import { reportIntake } from './functions/report-intake/resource';
 import { reportReminder } from './functions/report-reminder/resource';
 import { releasePublisher } from './functions/release-publisher/resource';
+import { goliveEmail } from './functions/golive-email/resource';
 import { carProgress } from './functions/car-progress/resource';
 import { carPass } from './functions/car-pass/resource';
 import { sharePreview } from './functions/share-preview/resource';
@@ -92,6 +93,7 @@ const backend = defineBackend({
   reportIntake,
   reportReminder,
   releasePublisher,
+  goliveEmail,
   carProgress,
   carPass,
   appleVerifyChallenge,
@@ -808,6 +810,31 @@ releasePublisherFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb
 releasePublisherFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${releaseTable.tableArn}/index/*`] }));   // grantReadData does not cover the table's indexes
 alertsTopic.grantPublish(releasePublisherFn);
 
+// Go-live email: when a story that has a payee goes live, the payee gets one email from Runts <noreply@runts.app> (specs section 102k).
+// Only production sends; dev and staging log what they would send (set GOLIVE_EMAIL_MODE=send, and GOLIVE_EMAIL_REDIRECT_TO to test safely).
+const goliveEmailFn = backend.goliveEmail.resources.lambda as lambda.Function;
+goliveEmailFn.addEnvironment('STORY_TABLE_NAME', storyTable.tableName);
+goliveEmailFn.addEnvironment('PAYEE_TABLE_NAME', payeeTable.tableName);
+goliveEmailFn.addEnvironment('GOLIVE_EMAIL_MODE', process.env.AWS_BRANCH === 'production' ? 'send' : 'log');
+payeeTable.grantReadData(goliveEmailFn);
+storyTable.grantStreamRead(goliveEmailFn);
+goliveEmailFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['dynamodb:UpdateItem'], resources: [storyTable.tableArn] }));   // the once-only mark (goLiveEmailAt)
+goliveEmailFn.addToRolePolicy(new iam.PolicyStatement({
+  actions: ['ses:SendEmail'],
+  resources: [goliveEmailFn.stack.formatArn({ service: 'ses', resource: 'identity', resourceName: 'runts.app', region: 'us-east-2' })],
+}));
+goliveEmailFn.addEventSource(new DynamoEventSource(storyTable, {
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 10,
+  retryAttempts: 2,
+  bisectBatchOnError: true,
+  onFailure,
+  filters: [lambda.FilterCriteria.filter({
+    eventName: lambda.FilterRule.or('INSERT', 'MODIFY'),
+    dynamodb: { NewImage: { live: { S: lambda.FilterRule.isEqual('true') } } },
+  })],
+}));
+
 const alarmsStack = backend.createStack('Alarms');
 const alarmAction = new SnsAction(alertsTopic);
 const watch = (alarm: cloudwatch.Alarm) => { alarm.addAlarmAction(alarmAction); return alarm; };
@@ -827,6 +854,7 @@ const allFunctions: Record<string, lambda.Function> = {
   listensAggregator: backend.listensAggregator.resources.lambda as lambda.Function,
   listenReport: listenReportFn,
   poolAggregator: poolAggregatorFn,
+  goliveEmail: goliveEmailFn,
   poolActivity: poolActivityFn,
   shareLog: shareLogFn,
   creatorPool: creatorPoolFn,
