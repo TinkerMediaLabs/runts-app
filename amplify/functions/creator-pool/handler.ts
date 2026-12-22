@@ -1,3 +1,4 @@
+import { requireAdminMfa } from '../shared/mfa';
 import { computePool, DEFAULT_POOL_BP, isClosedMonth, runOrderError } from './core';
 import { computePoolV2, validateV2, type ParamsV2, type RunResultV2 } from './core2';
 import { buildStoryInputsV2, previousMonth } from './inputs2';
@@ -31,6 +32,7 @@ const AUDIT_BUDGET_MS = 240_000;       // the function times out at 300 s; stop 
 export const handler = async (event: any): Promise<string> => {
   const groups: string[] = event.identity?.groups ?? [];
   if (!groups.includes('admin')) throw new Error('Admins only.');
+  await requireAdminMfa(event.identity?.sub);
   const action = String(event.arguments?.action ?? '');
   const month = String(event.arguments?.month ?? '');   // payout actions pass month inside the arguments they use
   const now = Date.now();

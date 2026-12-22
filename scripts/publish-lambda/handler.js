@@ -5,6 +5,7 @@ const {
 } = require('@aws-sdk/client-dynamodb');
 const { S3Client, CopyObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
 const { marshall, unmarshall } = require('@aws-sdk/util-dynamodb');
+const { authorize, corsHeaders } = require('./auth');
 
 // NOTE: these are DynamoDB TABLE-NAME suffixes (Model-<suffix>-NONE), NOT AppSync API ids.
 const REGION         = 'us-east-2';
@@ -19,12 +20,7 @@ const s3     = new S3Client({ region: REGION });
 const stg  = (model) => `${model}-${STAGING_ID}-NONE`;
 const prod = (model) => `${model}-${PROD_ID}-NONE`;
 
-const CORS = {
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type,X-Api-Key',
-    'Access-Control-Allow-Methods': 'POST,OPTIONS',
-};
+let CORS = corsHeaders(undefined, process.env);   // reset for each request from the caller's website (see handler)
 
 // ── DynamoDB helpers ────────────────────────────────────────────────────────
 
@@ -252,13 +248,15 @@ async function publishLayout(layoutPk) {
 }
 
 exports.handler = async (event) => {
+    const origin = event.headers?.origin ?? event.headers?.Origin;
+    CORS = corsHeaders(origin, process.env);
     if (event.requestContext?.http?.method === 'OPTIONS') {
         return { statusCode: 200, headers: CORS, body: '' };
     }
 
-    const apiKey = event.headers?.['x-api-key'] ?? event.headers?.['X-Api-Key'];
-    if (apiKey !== process.env.PUBLISH_API_KEY) {
-        return { statusCode: 401, headers: CORS, body: JSON.stringify({ error: 'Unauthorized' }) };
+    const who = await authorize(event, process.env);
+    if (!who.ok) {
+        return { statusCode: who.status, headers: CORS, body: JSON.stringify({ error: who.error }) };
     }
 
     let storyId, kind, layoutPk;
